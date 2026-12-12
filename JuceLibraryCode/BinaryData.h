@@ -12,7 +12,7 @@ namespace BinaryData
     const int            bassmaniacs_pngSize = 2480614;
 
     extern const char*   background_png;
-    const int            background_pngSize = 2298743;
+    const int            background_pngSize = 21225;
 
     // Number of elements in the namedResourceList and originalFileNames arrays.
     const int namedResourceListSize = 2;

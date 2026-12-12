@@ -103,6 +103,12 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
    `luxurySkin` de l'état). Le bouton DRIVE est maintenant un vrai
    `TextButton` basculant visible (surligné quand actif), le switch
    dessiné dans `paint()` est supprimé (LED + libellé conservés).
+   **Fond refait (12/12)** : l'image IA d'origine dessinait de faux
+   knobs/boutons impossibles à aligner — remplacée par un fond
+   propre généré par `tools/make-background.py` (1200×700, cadre
+   doré + toile sombre + logo, zéro faux contrôle), `BinaryData`
+   régénéré dans la foulée (21 Ko au lieu de 2,3 Mo). Originale
+   conservée dans `background-ai-original.png.bak`.
 7. ✅ **Navigation IR étendue (12/12)** : `*.wav/*.aif/*.aiff/*.flac`
    dans la liste précédent/suivant (tri naturel) et dans le sélecteur.
    Reste mineur : `currentIRName`/`irFiles` sont accédés côté éditeur

@@ -73,6 +73,13 @@ void updateIRList(const juce::File& file);
     double smoothedGain { -1.0 };
     double smoothedIrGain { -1.0 }; // linéaire, inclut la compensation JUCE x8
 
+    // Limiteur de sécurité post-IR/post-Volume : ligne à retard = lookahead.
+    juce::AudioBuffer<float> limiterDelayBuffer;
+    long long limiterWritePosition { 0 };
+    int limiterLookaheadSamples { 0 };
+    float limiterGain { 1.0f };
+    void processLimiter (juce::AudioBuffer<float>& buffer, bool enabled);
+
     void updateToneStack();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BassmaniacsAudioProcessor)

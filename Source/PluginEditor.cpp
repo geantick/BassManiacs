@@ -43,7 +43,11 @@ BassmaniacsAudioProcessorEditor::BassmaniacsAudioProcessorEditor (BassmaniacsAud
     // BOUTON STYLE (Correction de l'erreur C2280 ici)
     addAndMakeVisible(skinButton);
     
-skinButton.onClick = [this] { 
+    // BOUTON LIMITER (filet de sécurité post-IR, activé par défaut)
+    addAndMakeVisible(limiterButton);
+    limiterButton.setClickingTogglesState(true);
+
+skinButton.onClick = [this] {
     useLuxurySkin = !useLuxurySkin; 
     
     // On crée le message séparément pour éviter les erreurs de pointeur
@@ -88,6 +92,7 @@ skinButton.onClick = [this] {
     irGainAtt = std::make_unique<Attachment>(audioProcessor.apvts, "IR_GAIN", irGainSlider);
     volAtt = std::make_unique<Attachment>(audioProcessor.apvts, "VOLUME", volSlider);
     driveAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "DRIVE_ON", driveButton);
+    limiterAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "LIMITER_ON", limiterButton);
 
     // IR SECTION
     addAndMakeVisible(loadIRButton);
@@ -178,6 +183,7 @@ void BassmaniacsAudioProcessorEditor::resized()
     // 1. On réserve le haut pour la barre de contrôle (Style, etc.)
     auto topBar = area.removeFromTop(40);
     skinButton.setBounds (topBar.removeFromRight(70).reduced(5));
+    limiterButton.setBounds (topBar.removeFromRight(70).reduced(5));
 
     // 2. On prend la zone des sliders (on commence donc sous la barre de 40px)
     auto sliderArea = area.removeFromTop(200); 

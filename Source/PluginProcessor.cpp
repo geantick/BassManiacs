@@ -34,6 +34,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout BassmaniacsAudioProcessor::c
     // Gain d'IR en dB, relatif à la compensation automatique (voir processBlock)
     params.push_back(std::make_unique<juce::AudioParameterFloat>("IR_GAIN", "IR Gain", -24.0f, 24.0f, 0.0f));
     params.push_back(std::make_unique<juce::AudioParameterBool>("DRIVE_ON", "Drive Mode", true));
+    params.push_back(std::make_unique<juce::AudioParameterBool>("LIMITER_ON", "Limiter", true));
     return { params.begin(), params.end() };
 }
 
@@ -46,7 +47,15 @@ void BassmaniacsAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
 
     oversampling.reset();
     oversampling.initProcessing(static_cast<size_t>(samplesPerBlock));
-    setLatencySamples (static_cast<int> (oversampling.getLatencyInSamples()));
+
+    // Lookahead du limiteur : ~2 ms (borné 32..256 échantillons)
+    limiterLookaheadSamples = juce::jlimit (32, 256, (int) std::lround (0.002 * sampleRate));
+    limiterDelayBuffer.setSize (2, samplesPerBlock + 2 * limiterLookaheadSamples, false, false, true);
+    limiterDelayBuffer.clear();
+    limiterWritePosition = 0;
+    limiterGain = 1.0f;
+
+    setLatencySamples (static_cast<int> (oversampling.getLatencyInSamples()) + limiterLookaheadSamples);
     
     cabinetSim.reset();
     cabinetSim.prepare(spec);
@@ -92,6 +101,7 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     const float volRaw = apvts.getRawParameterValue("VOLUME")->load();
     const float irGainDb = apvts.getRawParameterValue("IR_GAIN")->load();
     const bool driveOn = apvts.getRawParameterValue("DRIVE_ON")->load() > 0.5f;
+    const bool limiterOn = apvts.getRawParameterValue("LIMITER_ON")->load() > 0.5f;
 
     // Lissage du gain sur ~20 ms (anti-zipper quand on tourne le knob)
     if (smoothedGain < 0.0)
@@ -161,7 +171,10 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     // 5. VOLUME FINAL
     buffer.applyGain(volRaw);
 
-    // 6. SÉCURITÉ ANTI-NaN (On garde le nettoyage pour la stabilité)
+    // 6. LIMITER DE SÉCURITÉ (dernier maillon : protège aussi après le Volume)
+    processLimiter (buffer, limiterOn);
+
+    // 7. SÉCURITÉ ANTI-NaN (On garde le nettoyage pour la stabilité)
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
     {
         float* data = buffer.getWritePointer(ch);
@@ -221,6 +234,101 @@ void BassmaniacsAudioProcessor::updateToneStack()
         lastAppliedMid = smoothedMid;
         lastAppliedTreble = smoothedTreble;
     }
+}
+
+// Limiteur lookahead : le signal est retardé de N échantillons dans un
+// anneau pendant qu'on regarde le pic des N prochains échantillons déjà
+// reçus. Attaque anticipée (pas de distorsion d'attaque sur la basse),
+// release exponentielle ~100 ms. Plafond -1 dBFS, gain lié sur les 2 canaux.
+// Sans dépassement, le gain reste à 1.0 : aucun traitement, aucun gate.
+void BassmaniacsAudioProcessor::processLimiter (juce::AudioBuffer<float>& buffer, bool enabled)
+{
+    if (limiterDelayBuffer.getNumSamples() == 0 || limiterLookaheadSamples <= 0)
+        return;
+
+    const int numChannels = juce::jmin (buffer.getNumChannels(), limiterDelayBuffer.getNumChannels());
+    const int numSamples = buffer.getNumSamples();
+    const long long capacity = limiterDelayBuffer.getNumSamples();
+    const long long writePos = limiterWritePosition;
+    const long long readPos = writePos - limiterLookaheadSamples;
+
+    auto ringIndex = [capacity] (long long pos)
+    {
+        auto r = pos % capacity;
+        return static_cast<int> (r < 0 ? r + capacity : r);
+    };
+
+    // 1. Écrit le bloc courant dans l'anneau
+    for (int ch = 0; ch < numChannels; ++ch)
+    {
+        auto* ring = limiterDelayBuffer.getWritePointer (ch);
+        const auto* in = buffer.getReadPointer (ch);
+        for (int i = 0; i < numSamples; ++i)
+            ring[ringIndex (writePos + i)] = in[i];
+    }
+
+    // 2. Pic et première violation du plafond sur la fenêtre
+    // [sortie du bloc .. fin du bloc courant déjà reçu] (détection liée).
+    // La fenêtre inclut le bloc courant : le pic est vu N échantillons
+    // avant sa sortie, pas un bloc trop tard.
+    const float ceiling = 0.891251f; // -1 dBFS
+    float peak = 0.0f;
+    long long firstViolation = -1;
+    for (int ch = 0; ch < numChannels; ++ch)
+    {
+        const auto* ring = limiterDelayBuffer.getReadPointer (ch);
+        for (long long pos = readPos; pos < writePos + numSamples; ++pos)
+        {
+            const float v = std::abs (ring[ringIndex (pos)]);
+            peak = juce::jmax (peak, v);
+            if (firstViolation < 0 && v > ceiling)
+                firstViolation = pos;
+        }
+    }
+
+    // 3. Gain visé. Attaque : rampe qui atteint la cible exactement à la
+    // première violation (validée en simulation, tous blocs confondus).
+    // Sinon : retour exponentiel vers la cible (~100 ms).
+    const float targetGain = (enabled && peak > ceiling) ? ceiling / peak : 1.0f;
+    const float startGain = limiterGain;
+    const bool attackNeeded = enabled && targetGain < startGain && firstViolation >= 0;
+    const long long deadlineOffset = attackNeeded ? (firstViolation - readPos) : 0;
+
+    float endGain = startGain;
+    if (attackNeeded)
+    {
+        endGain = deadlineOffset >= numSamples && deadlineOffset > 0
+            ? startGain + (targetGain - startGain) * ((float) numSamples / (float) deadlineOffset)
+            : targetGain;
+    }
+    else if (auto sr = getSampleRate(); sr > 0.0)
+    {
+        const auto alpha = 1.0 - std::exp (-(double) numSamples / (0.1 * sr));
+        endGain = static_cast<float> (startGain + (targetGain - startGain) * alpha);
+    }
+
+    // 4. Sortie retardée, gain échantillon par échantillon
+    for (int ch = 0; ch < numChannels; ++ch)
+    {
+        const auto* ring = limiterDelayBuffer.getReadPointer (ch);
+        auto* out = buffer.getWritePointer (ch);
+        for (int i = 0; i < numSamples; ++i)
+        {
+            float g;
+            if (attackNeeded)
+                g = (deadlineOffset <= 0 || i >= deadlineOffset) ? targetGain
+                    : startGain + (targetGain - startGain) * ((float) i / (float) deadlineOffset);
+            else
+            {
+                const float t = numSamples > 1 ? (float) i / (float) (numSamples - 1) : 1.0f;
+                g = startGain + (endGain - startGain) * t;
+            }
+            out[i] = ring[ringIndex (readPos + i)] * g;
+        }
+    }
+
+    limiterGain = endGain;
+    limiterWritePosition = writePos + numSamples;
 }
 
 /*void BassmaniacsAudioProcessor::loadImpulseResponse(const juce::File& file)

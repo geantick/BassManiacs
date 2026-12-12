@@ -29,12 +29,13 @@ private:
 
     juce::Slider gainSlider, bassSlider, midSlider, trebleSlider, irGainSlider, volSlider;
     juce::ToggleButton driveButton;
-    juce::TextButton loadIRButton { "Load IR" }, nextIRButton { ">" }, prevIRButton { "<" }, skinButton { "STYLE" };
+    juce::TextButton loadIRButton { "Load IR" }, nextIRButton { ">" }, prevIRButton { "<" }, skinButton { "STYLE" }, limiterButton { "LIMIT" };
     juce::Label irNameLabel;
 
     using Attachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     std::unique_ptr<Attachment> gainAtt, bassAtt, midAtt, trebleAtt, irGainAtt, volAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> driveAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> limiterAttachment;
     
     std::unique_ptr<juce::FileChooser> fileChooser;
     

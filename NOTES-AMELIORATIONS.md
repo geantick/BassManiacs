@@ -91,12 +91,23 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
    pendant que l'audio tourne.
 8. **Mode Clean** : `tanh(x*0.5)` colore toujours le son ; un vrai
    bypass ou un seuil serait plus transparent.
+9. ✅ **Limiteur de sécurité post-IR (12/12)** : après le Volume,
+   plafond −1 dBFS, lookahead ~2 ms (anneau de retard, latence
+   déclarée), détection liée stéréo, release ~100 ms adaptée basse.
+   Rampe d'attaque atteignant la cible à la première violation
+   (validée en simulation Python : pic contenu à −1,00 dB pour
+   blocs 64→512 et divers offsets ; passthrough bit-exact quand
+   aucun pic ne dépasse). Bouton **LIMIT** en haut de l'éditeur
+   (défaut activé) pour comparer/bypass.
 
 ## Prochaine étape
 
 Tester dans REAPER (redémarrer REAPER pour recharger le binaire
 installé dans `~/.vst3/BassManiacs.vst3/`) : charger une IR depuis
-`/run/media/tom/COMMUN/IR/`, vérifier que le niveau ne chute plus
-et que l'IR persiste après fermeture/réouverture du projet.
+`/run/media/tom/COMMUN/IR/`, vérifier que le niveau ne chute plus,
+que l'IR persiste après fermeture/réouverture du projet, et que le
+limiteur (bouton LIMIT) ne se déclenche qu'occasionnellement
+(+18 dB de compensation IR peuvent faire dépasser −1 dBFS sur les
+transitoires selon l'IR).
 Sommet de la pile restante : échelles dB/presets (point 5),
 UI (point 6), navigation IR `.aif/.flac` (point 7).

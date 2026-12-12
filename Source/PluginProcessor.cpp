@@ -26,13 +26,33 @@ BassmaniacsAudioProcessor::BassmaniacsAudioProcessor()
 juce::AudioProcessorValueTreeState::ParameterLayout BassmaniacsAudioProcessor::createParameterLayout()
 {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("GAIN", "Gain", 0.0f, 10.0f, 5.0f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("BASS", "Bass", 0.0f, 1.0f, 0.5f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("MID", "Mid", 0.0f, 1.0f, 0.5f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("TREBLE", "Treble", 0.0f, 1.0f, 0.5f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("VOLUME", "Volume", 0.0f, 1.0f, 0.5f));
+
+    // Textes en dB définis au niveau des paramètres (canonique JUCE 8) :
+    // le SliderAttachment affichera param.getText(), et le DAW aussi
+    // (lanes d'automation). Gain = niveau d'entrée de la saturation.
+    auto gainText = [] (float v, int) { return v <= 0.001f ? juce::String ("-inf dB") : juce::String (juce::Decibels::gainToDecibels (v * 1.5f), 1) + " dB"; };
+    auto gainFromText = [] (const juce::String& t) { return juce::Decibels::decibelsToGain ((float) t.getDoubleValue()) / 1.5f; };
+    auto toneText = [] (float v, int) { return juce::String (v * 24.0f - 12.0f, 1) + " dB"; };
+    auto toneFromText = [] (const juce::String& t) { return (float) ((t.getDoubleValue() + 12.0) / 24.0); };
+    auto volText = [] (float v, int) { return v <= 0.001f ? juce::String ("-inf dB") : juce::String (juce::Decibels::gainToDecibels (v), 1) + " dB"; };
+    auto volFromText = [] (const juce::String& t) { return juce::Decibels::decibelsToGain ((float) t.getDoubleValue()); };
+    auto irText = [] (float v, int) { return juce::String (v, 1) + " dB"; };
+    auto irFromText = [] (const juce::String& t) { return (float) t.getDoubleValue(); };
+
+    using Attr = juce::AudioParameterFloatAttributes;
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("GAIN", "Gain", juce::NormalisableRange<float> (0.0f, 10.0f), 5.0f,
+        Attr().withStringFromValueFunction (gainText).withValueFromStringFunction (gainFromText)));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("BASS", "Bass", juce::NormalisableRange<float> (0.0f, 1.0f), 0.5f,
+        Attr().withStringFromValueFunction (toneText).withValueFromStringFunction (toneFromText)));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("MID", "Mid", juce::NormalisableRange<float> (0.0f, 1.0f), 0.5f,
+        Attr().withStringFromValueFunction (toneText).withValueFromStringFunction (toneFromText)));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("TREBLE", "Treble", juce::NormalisableRange<float> (0.0f, 1.0f), 0.5f,
+        Attr().withStringFromValueFunction (toneText).withValueFromStringFunction (toneFromText)));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("VOLUME", "Volume", juce::NormalisableRange<float> (0.0f, 1.0f), 0.5f,
+        Attr().withStringFromValueFunction (volText).withValueFromStringFunction (volFromText)));
     // Gain d'IR en dB, relatif à la compensation automatique (voir processBlock)
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("IR_GAIN", "IR Gain", -24.0f, 24.0f, 0.0f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("IR_GAIN", "IR Gain", juce::NormalisableRange<float> (-24.0f, 24.0f), 0.0f,
+        Attr().withStringFromValueFunction (irText).withValueFromStringFunction (irFromText)));
     params.push_back(std::make_unique<juce::AudioParameterBool>("DRIVE_ON", "Drive Mode", true));
     params.push_back(std::make_unique<juce::AudioParameterBool>("LIMITER_ON", "Limiter", true));
     return { params.begin(), params.end() };

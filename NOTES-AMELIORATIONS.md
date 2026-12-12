@@ -99,10 +99,17 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
    inchangées pour ne pas casser les sessions sauvegardées.
    ⚠️ Piège JUCE : `SliderParameterAttachment` écrase
    `textFromValueFunction`/`valueFromTextFunction` dans son
-   constructeur — assigner nos lambdas **après** la création des
-   attachments (constaté en screenshot REAPER, corrigé le 12/12,
-   avec boutons preset élargis, états LIMIT/DRIVE colorés et
-   label d'IR élargi au passage).
+   constructeur. Déplacer nos lambdas après les attachments n'a
+   pas suffi en pratique (screenshot REAPER : toujours brut).
+   **Fix canonique JUCE 8** : texte défini dans les paramètres via
+   `AudioParameterFloatAttributes().withStringFromValueFunction(...).withValueFromStringFunction(...)`
+   — l'attachment délègue alors à `param.getText()` (et le DAW
+   affiche aussi les dB). Vérifié par harnais headless instanciant
+   le vrai processeur : Gain 7→`20.4 dB`, Bass `2.4 dB`, Mid
+   `-1.2 dB`, Volume `-6.0 dB`, IR `3.0 dB` (tous OK). Les lambdas
+   slider restent en place, cohérentes avec les paramètres.
+   Corrigés au passage : boutons preset élargis, états
+   LIMIT/DRIVE colorés, label d'IR élargi.
 6. ✅ **UI peau Luxury + Drive visible (12/12)** : textboxes des
    knobs et labels en blanc sur fond semi-transparent en Luxury
    (noir en Classic), peau **persistée en session** (attribut

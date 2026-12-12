@@ -97,6 +97,12 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
    ±12 dB, Volume, IR LVL) avec conversion inverse pour la saisie
    clavier. Les plages internes des paramètres sont volontairement
    inchangées pour ne pas casser les sessions sauvegardées.
+   ⚠️ Piège JUCE : `SliderParameterAttachment` écrase
+   `textFromValueFunction`/`valueFromTextFunction` dans son
+   constructeur — assigner nos lambdas **après** la création des
+   attachments (constaté en screenshot REAPER, corrigé le 12/12,
+   avec boutons preset élargis, états LIMIT/DRIVE colorés et
+   label d'IR élargi au passage).
 6. ✅ **UI peau Luxury + Drive visible (12/12)** : textboxes des
    knobs et labels en blanc sur fond semi-transparent en Luxury
    (noir en Classic), peau **persistée en session** (attribut

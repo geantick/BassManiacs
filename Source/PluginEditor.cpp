@@ -74,9 +74,25 @@ skinButton.onClick = [this] {
     setupSlider(irGainSlider);
     setupSlider(volSlider);
 
-    // Affichage des valeurs en dB dans les textboxes (conversion inverse
-    // pour la saisie au clavier). Les plages de paramètres restent
-    // inchangées : compatibilité des sessions existantes préservée.
+    // BOUTON DRIVE visible (TextButton basculant, surligné quand actif)
+    addAndMakeVisible (driveButton);
+    driveButton.setClickingTogglesState(true);
+    driveButton.onClick = [this] { repaint(); };
+
+    // ATTACHMENTS
+    gainAtt = std::make_unique<Attachment>(audioProcessor.apvts, "GAIN", gainSlider);
+    bassAtt = std::make_unique<Attachment>(audioProcessor.apvts, "BASS", bassSlider);
+    midAtt = std::make_unique<Attachment>(audioProcessor.apvts, "MID", midSlider);
+    trebleAtt = std::make_unique<Attachment>(audioProcessor.apvts, "TREBLE", trebleSlider);
+    irGainAtt = std::make_unique<Attachment>(audioProcessor.apvts, "IR_GAIN", irGainSlider);
+    volAtt = std::make_unique<Attachment>(audioProcessor.apvts, "VOLUME", volSlider);
+    driveAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "DRIVE_ON", driveButton);
+    limiterAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "LIMITER_ON", limiterButton);
+
+    // Affichage des valeurs en dB dans les textboxes. IMPORTANT : ces
+    // assignations doivent suivre la création des SliderAttachment,
+    // dont le constructeur écrase textFromValueFunction/valueFromTextFunction
+    // avec le formatage brut du paramètre (vu dans REAPER, 12/12).
     gainSlider.textFromValueFunction = ([] (double v) { return v <= 0.001 ? juce::String ("-inf dB") : juce::String (juce::Decibels::gainToDecibels (v * 1.5), 1) + " dB"; });
     gainSlider.valueFromTextFunction = ([] (const juce::String& t) { return juce::Decibels::decibelsToGain ((float) t.getDoubleValue()) / 1.5; });
 
@@ -92,20 +108,9 @@ skinButton.onClick = [this] {
     irGainSlider.textFromValueFunction = ([] (double v) { return juce::String (v, 1) + " dB"; });
     irGainSlider.valueFromTextFunction = ([] (const juce::String& t) { return t.getDoubleValue(); });
 
-    // BOUTON DRIVE visible (TextButton basculant, surligné quand actif)
-    addAndMakeVisible (driveButton);
-    driveButton.setClickingTogglesState(true);
-    driveButton.onClick = [this] { repaint(); };
-
-    // ATTACHMENTS
-    gainAtt = std::make_unique<Attachment>(audioProcessor.apvts, "GAIN", gainSlider);
-    bassAtt = std::make_unique<Attachment>(audioProcessor.apvts, "BASS", bassSlider);
-    midAtt = std::make_unique<Attachment>(audioProcessor.apvts, "MID", midSlider);
-    trebleAtt = std::make_unique<Attachment>(audioProcessor.apvts, "TREBLE", trebleSlider);
-    irGainAtt = std::make_unique<Attachment>(audioProcessor.apvts, "IR_GAIN", irGainSlider);
-    volAtt = std::make_unique<Attachment>(audioProcessor.apvts, "VOLUME", volSlider);
-    driveAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "DRIVE_ON", driveButton);
-    limiterAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "LIMITER_ON", limiterButton);
+    // États actifs bien visibles (le défaut LookAndFeel est trop discret)
+    limiterButton.setColour (juce::TextButton::buttonOnColourId, juce::Colours::darkcyan);
+    driveButton.setColour (juce::TextButton::buttonOnColourId, juce::Colours::darkorange);
 
     // IR SECTION
     addAndMakeVisible(loadIRButton);
@@ -213,9 +218,9 @@ void BassmaniacsAudioProcessorEditor::resized()
     auto topBar = area.removeFromTop(40);
     skinButton.setBounds (topBar.removeFromRight(70).reduced(5));
     limiterButton.setBounds (topBar.removeFromRight(70).reduced(5));
-    presetPrevButton.setBounds (topBar.removeFromLeft(30).reduced(5));
-    presetLabel.setBounds (topBar.removeFromLeft(140).reduced(5));
-    presetNextButton.setBounds (topBar.removeFromLeft(30).reduced(5));
+    presetPrevButton.setBounds (topBar.removeFromLeft(36).reduced(4));
+    presetLabel.setBounds (topBar.removeFromLeft(124).reduced(5));
+    presetNextButton.setBounds (topBar.removeFromLeft(36).reduced(4));
 
     // 2. On prend la zone des sliders (on commence donc sous la barre de 40px)
     auto sliderArea = area.removeFromTop(200); 
@@ -233,9 +238,9 @@ void BassmaniacsAudioProcessorEditor::resized()
     driveButton.setBounds(centerX + 55, 231, 80, 28);
     
     loadIRButton.setBounds(centerX - 80, 275, 160, 30);
-    prevIRButton.setBounds(centerX - 130, 310, 40, 30);
-    nextIRButton.setBounds(centerX + 90, 310, 40, 30);
-    irNameLabel.setBounds(centerX - 85, 310, 170, 30);
+    prevIRButton.setBounds(centerX - 185, 310, 40, 30);
+    nextIRButton.setBounds(centerX + 145, 310, 40, 30);
+    irNameLabel.setBounds(centerX - 140, 310, 280, 30);
 }
 
 void BassmaniacsAudioProcessorEditor::openFileBrowser() 

@@ -19,6 +19,11 @@ public:
     int getCurrentPresetIndex() const { return currentPresetIndex; }
     void applyPreset (int index);
 
+    // Presets utilisateur (fichiers XML, etat APVTS complet + IR associee)
+    juce::File getUserPresetsDirectory();
+    bool saveUserPreset (const juce::File& file);
+    bool loadUserPreset (const juce::File& file);
+
     // Pic d'entrée depuis le dernier relevé (LED clip de l'éditeur, thread-safe)
     float takeInputPeak() { return inputPeak.exchange (0.0f); }
 
@@ -132,7 +137,8 @@ void updateIRList(const juce::File& file);
         bool ultraLo, ultraHi, presenceOn, brightOn;
     };
     static const Preset presets[];
-    int currentPresetIndex { -1 }; // -1 = réglages libres ("Custom")
+    int currentPresetIndex { -1 }; // -1 = réglages libres ("Custom" ou preset utilisateur)
+    juce::String currentUserPresetName; // nom du dernier preset utilisateur chargé/sauvé
     bool luxurySkin { false };
 
     // Limiteur de sécurité post-IR/post-Volume : ligne à retard = lookahead.

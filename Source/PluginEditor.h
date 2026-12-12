@@ -60,6 +60,7 @@ private:
     juce::TextButton ultraLoButton { "ULTRA LO" }, ultraHiButton { "ULTRA HI" };
     juce::TextButton presenceButton { "PRESENCE" }, brightButton { "BRIGHT" };
     juce::TextButton padButton { "PAD -15" };
+    juce::TextButton savePresetButton { "SAVE PRESET" }, loadPresetButton { "LOAD PRESET" };
 
     juce::Label irNameLabel;
     juce::Label presetLabel;

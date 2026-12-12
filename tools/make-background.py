@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Regenere Source/background.png (peau Luxury) et met a jour BinaryData.
 
-Fond propre 1200x700 (2x la fenetre 600x350) : cadre dore, toile sombre,
+Fond propre 1200x808 (2x la fenetre 600x404) : cadre dore, toile sombre,
 logo centre en haut. AUCUN faux controle dessine : les vrais knobs/
 boutons JUCE se posent dessus, rien a aligner.
 
@@ -21,7 +21,7 @@ BACKUP = ROOT / "background-ai-original.png.bak"
 BD_CPP = ROOT / "JuceLibraryCode" / "BinaryData.cpp"
 BD_H = ROOT / "JuceLibraryCode" / "BinaryData.h"
 
-W, H = 1200, 700
+W, H = 1200, 808
 
 
 def screw(draw, cx, cy, r=11):
@@ -85,8 +85,8 @@ def make_image():
     # Vis d'angle + petits ornements dans les coins bas (zones libres)
     for cx2, cy2 in [(36, 36), (W - 36, 36), (36, H - 36), (W - 36, H - 36)]:
         screw(d, cx2, cy2)
-    diamond(d, 96, H - 92)
-    diamond(d, W - 96, H - 92)
+    diamond(d, 96, 668)     # position stable malgre la hauteur (au-dessus du bandeau presets)
+    diamond(d, W - 96, 668)
     return img
 
 

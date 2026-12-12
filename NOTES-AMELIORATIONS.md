@@ -286,6 +286,25 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     Mid qui « monte » en perdant des médiums quand on le baisse —
     les presets Bassman Tweed/Bright sont à ré-écouter/re-voicer.
 
+18. ✅ **Presets utilisateur + fenêtre 600×404 (12/12)** : boutons
+    **SAVE PRESET / LOAD PRESET** dans un nouveau bandeau bas
+    (fenêtre portée de 350 à 404 px de haut, fond Luxury régénéré
+    1200×808 par `tools/make-background.py`, rangée basse décalée
+    de +30 px, losanges du fond laissés à leur place relative).
+    Un preset utilisateur est un fichier XML dans
+    `~/Documents/bassmaniacs-config/presets/` : état APVTS complet
+    (IR LVL, Volume et Pad inclus — rappel complet, contrairement
+    aux presets d'usine) + chemin de l'IR courante rechargée si le
+    fichier existe. Le nom du preset chargé/sauvé remplace
+    « Custom » dans l'affichage et est persisté en session. Le
+    label de version du plugin (`ProjectInfo::versionString`)
+    s'affiche en bas à droite. Vérifié au harnais (aller-retour
+    fichier : Gain/modèle/pad restaurés, fichier absent → false)
+    et en captures offscreen (bandeau sans chevauchement, les
+    deux peaux régénérées à 404). ⚠️ Dans REAPER, une instance dont
+    la fenêtre était sauvegardée à 350 px peut ouvrir rognée en bas
+    : redimensionner la fenêtre une fois pour retrouver le bandeau.
+
 ## Prochaine étape
 
 Tester dans REAPER (redémarrer REAPER pour recharger le binaire

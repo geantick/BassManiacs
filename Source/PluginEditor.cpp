@@ -210,6 +210,43 @@ skinButton.onClick = [this] {
     brightAttachment    = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "BRIGHT_ON", brightButton);
     padAttachment       = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "INPUT_PAD", padButton);
 
+    // Presets utilisateur (bandeau bas, fenetre 600x380)
+    addAndMakeVisible (savePresetButton);
+    savePresetButton.onClick = [this]
+    {
+        fileChooser = std::make_unique<juce::FileChooser> ("Save user preset...",
+            audioProcessor.getUserPresetsDirectory().getChildFile ("Nouveau preset.xml"), "*.xml");
+        const auto flags = juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting;
+        fileChooser->launchAsync (flags, [this] (const juce::FileChooser& fc)
+        {
+            auto file = fc.getResult();
+            if (file.getFileExtension() != ".xml")
+                file = file.withFileExtension ("xml");
+            if (audioProcessor.saveUserPreset (file))
+                updatePresetDisplay();
+        });
+    };
+
+    addAndMakeVisible (loadPresetButton);
+    loadPresetButton.onClick = [this]
+    {
+        fileChooser = std::make_unique<juce::FileChooser> ("Load user preset...",
+            audioProcessor.getUserPresetsDirectory(), "*.xml");
+        const auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
+        fileChooser->launchAsync (flags, [this] (const juce::FileChooser& fc)
+        {
+            auto file = fc.getResult();
+            if (audioProcessor.loadUserPreset (file))
+            {
+                updatePresetDisplay();
+                updateIRDisplay();
+                updateAmpButtonText();
+                updateMidFreqButtonText();
+                updateModeButtons();
+            }
+        });
+    };
+
     // Affichage des valeurs en dB dans les textboxes. IMPORTANT : ces
     // assignations doivent suivre la création des SliderAttachment,
     // dont le constructeur écrase textFromValueFunction/valueFromTextFunction
@@ -271,7 +308,8 @@ skinButton.onClick = [this] {
     juce::TextButton* allButtons[] = { &driveButton, &loadIRButton, &nextIRButton, &prevIRButton,
                                        &skinButton, &limiterButton, &presetPrevButton, &presetNextButton,
                                        &ampButton, &midFreqButton, &ultraLoButton, &ultraHiButton,
-                                       &presenceButton, &brightButton, &padButton };
+                                       &presenceButton, &brightButton, &padButton,
+                                       &savePresetButton, &loadPresetButton };
     for (auto* b : allButtons)
         b->setLookAndFeel (&customKnobLookAndFeel);
 
@@ -282,7 +320,7 @@ skinButton.onClick = [this] {
     startTimerHz (30); // LED clip + metering de sortie + synchro des libellés AMP/MID (automation hôte)
     repaint();
 
-    setSize (600, 350);
+    setSize (600, 404);
 }
 
 BassmaniacsAudioProcessorEditor::~BassmaniacsAudioProcessorEditor()
@@ -298,7 +336,8 @@ BassmaniacsAudioProcessorEditor::~BassmaniacsAudioProcessorEditor()
     juce::TextButton* allButtons[] = { &driveButton, &loadIRButton, &nextIRButton, &prevIRButton,
                                        &skinButton, &limiterButton, &presetPrevButton, &presetNextButton,
                                        &ampButton, &midFreqButton, &ultraLoButton, &ultraHiButton,
-                                       &presenceButton, &brightButton, &padButton };
+                                       &presenceButton, &brightButton, &padButton,
+                                       &savePresetButton, &loadPresetButton };
     for (auto* b : allButtons)
         b->setLookAndFeel (nullptr);
 }
@@ -390,7 +429,7 @@ void BassmaniacsAudioProcessorEditor::paint (juce::Graphics& g)
     
     // --- 2. SECTION SATURATION (Visible sur les deux skins) ---
     int centerX = getWidth() / 2;
-    int satY = 245;
+    int satY = 275;
     bool isDriveActive = audioProcessor.apvts.getRawParameterValue("DRIVE_ON")->load() > 0.5f;
 
     // LED + libellé (le bouton DRIVE visible est à droite, cf. resized())
@@ -405,17 +444,22 @@ void BassmaniacsAudioProcessorEditor::paint (juce::Graphics& g)
     g.setColour (clipLedOn ? juce::Colours::red
                            : (useLuxurySkin ? juce::Colours::white.withAlpha (0.35f)
                                             : juce::Colours::black.withAlpha (0.3f)));
-    g.fillEllipse (452.0f, 292.0f, 10.0f, 10.0f);
+    g.fillEllipse (452.0f, 322.0f, 10.0f, 10.0f);
     g.setColour (useLuxurySkin ? juce::Colours::white : juce::Colours::black);
     g.setFont (juce::FontOptions(11.0f).withStyle("Bold"));
-    g.drawText ("CLIP IN", 466, 289, 70, 16, juce::Justification::centredLeft);
+    g.drawText ("CLIP IN", 466, 319, 70, 16, juce::Justification::centredLeft);
 
     // Metering : GR du limiteur (bas gauche) et pic de sortie (bas droite)
     g.setFont (juce::FontOptions(9.0f).withStyle("Bold"));
-    g.drawText ("LIM GR", 14, 288, 78, 11, juce::Justification::centredLeft);
-    g.drawText ("OUT", 492, 312, 88, 11, juce::Justification::centredLeft);
-    drawMeterBar (g, 14, 314, 78, 8, juce::jlimit (0.0f, 1.0f, -grMeterDb / 20.0f), true, useLuxurySkin, 0.0f); // sous le losange du fond
-    drawMeterBar (g, 492, 324, 84, 8, levelToMeterFrac (outMeterLevel), false, useLuxurySkin, outPeakHoldFrac);
+    g.drawText ("LIM GR", 14, 318, 78, 11, juce::Justification::centredLeft);
+    g.drawText ("OUT", 492, 342, 88, 11, juce::Justification::centredLeft);
+    drawMeterBar (g, 14, 344, 78, 8, juce::jlimit (0.0f, 1.0f, -grMeterDb / 20.0f), true, useLuxurySkin, 0.0f); // sous le losange du fond
+    drawMeterBar (g, 492, 354, 84, 8, levelToMeterFrac (outMeterLevel), false, useLuxurySkin, outPeakHoldFrac);
+
+    // Version (bandeau bas, a droite des boutons presets)
+    g.setColour (useLuxurySkin ? juce::Colours::white : juce::Colours::black);
+    g.setFont (juce::FontOptions(10.0f).withStyle("Bold"));
+    g.drawText ("v" + juce::String (ProjectInfo::versionString), 492, 374, 88, 20, juce::Justification::centredRight);
 }
 
 void BassmaniacsAudioProcessorEditor::resized() 
@@ -443,21 +487,25 @@ void BassmaniacsAudioProcessorEditor::resized()
 
     // 3. Section Basse (Saturation et IR)
     int centerX = getWidth() / 2;
-    driveButton.setBounds(centerX + 55, 231, 80, 28);
+    driveButton.setBounds(centerX + 55, 261, 80, 28);
     
     // Modèles d'ampli : toggles à gauche, AMP/sélecteur médiums à droite
-    ultraLoButton.setBounds(14, 231, 78, 28);
-    ultraHiButton.setBounds(98, 231, 78, 28);
-    padButton.setBounds(14, 263, 78, 24);
-    brightButton.setBounds(98, 263, 78, 24);
-    presenceButton.setBounds(98, 289, 78, 20); // décale a droite : degage le losange du fond en bas a gauche
-    ampButton.setBounds(450, 231, 136, 28);
-    midFreqButton.setBounds(450, 263, 136, 24);
+    ultraLoButton.setBounds(14, 261, 78, 28);
+    ultraHiButton.setBounds(98, 261, 78, 28);
+    padButton.setBounds(14, 293, 78, 24);
+    brightButton.setBounds(98, 293, 78, 24);
+    presenceButton.setBounds(98, 319, 78, 20); // décale a droite : degage le losange du fond en bas a gauche
+    ampButton.setBounds(450, 261, 136, 28);
+    midFreqButton.setBounds(450, 293, 136, 24);
 
-    loadIRButton.setBounds(centerX - 80, 275, 160, 30);
-    prevIRButton.setBounds(centerX - 185, 310, 40, 30);
-    nextIRButton.setBounds(centerX + 145, 310, 40, 30);
-    irNameLabel.setBounds(centerX - 140, 310, 280, 30);
+    loadIRButton.setBounds(centerX - 80, 305, 160, 30);
+    prevIRButton.setBounds(centerX - 185, 340, 40, 30);
+    nextIRButton.setBounds(centerX + 145, 340, 40, 30);
+    irNameLabel.setBounds(centerX - 140, 340, 280, 30);
+
+    // Bandeau bas (sous la rangée IR) : presets utilisateur
+    savePresetButton.setBounds(34, 374, 120, 24);
+    loadPresetButton.setBounds(160, 374, 120, 24);
 }
 
 void BassmaniacsAudioProcessorEditor::openFileBrowser() 
@@ -495,7 +543,8 @@ void BassmaniacsAudioProcessorEditor::updateSkinColours() {
     juce::TextButton* allButtons[] = { &driveButton, &loadIRButton, &nextIRButton, &prevIRButton,
                                        &skinButton, &limiterButton, &presetPrevButton, &presetNextButton,
                                        &ampButton, &midFreqButton, &ultraLoButton, &ultraHiButton,
-                                       &presenceButton, &brightButton, &padButton };
+                                       &presenceButton, &brightButton, &padButton,
+                                       &savePresetButton, &loadPresetButton };
     for (auto* b : allButtons)
         b->repaint();
 
@@ -578,8 +627,8 @@ void BassmaniacsAudioProcessorEditor::timerCallback()
                                      juce::Decibels::gainToDecibels (juce::jmax (audioProcessor.getLimiterGainMeter(), 1.0e-4f)));
     grMeterDb = (grDb < grMeterDb) ? grDb : grMeterDb + (grDb - grMeterDb) * 0.15f;
 
-    repaint (14, 288, 78, 34);  // barre LIM GR (label + barre sous le losange)
-    repaint (492, 312, 88, 20); // barre OUT
+    repaint (14, 318, 78, 34);  // barre LIM GR (label + barre sous le losange)
+    repaint (492, 342, 88, 20); // barre OUT
 
     if (ledChanged)
         repaint();

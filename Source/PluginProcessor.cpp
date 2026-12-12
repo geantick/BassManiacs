@@ -100,7 +100,50 @@ int BassmaniacsAudioProcessor::getNumPresets() const
 
 juce::String BassmaniacsAudioProcessor::getPresetName (int index) const
 {
-    return (index >= 0 && index < getNumPresets()) ? juce::String (presets[index].name) : juce::String ("Custom");
+    if (index >= 0 && index < getNumPresets())
+        return presets[index].name;
+    return currentUserPresetName.isNotEmpty() ? currentUserPresetName : juce::String ("Custom");
+}
+
+//==============================================================================
+// Presets utilisateur : ~/Documents/bassmaniacs-config/presets/*.xml
+// (état APVTS complet, IR LVL/Volume/Pad inclus contrairement aux presets
+// d'usine, plus le chemin de l'IR courante si elle existe)
+juce::File BassmaniacsAudioProcessor::getUserPresetsDirectory()
+{
+    auto dir = juce::File::getSpecialLocation (juce::File::userHomeDirectory)
+                   .getChildFile ("Documents/bassmaniacs-config/presets");
+    dir.createDirectory();
+    return dir;
+}
+
+bool BassmaniacsAudioProcessor::saveUserPreset (const juce::File& file)
+{
+    auto xml = std::unique_ptr<juce::XmlElement> (apvts.copyState().createXml());
+    if (xml == nullptr) return false;
+    xml->setAttribute ("presetName", file.getFileNameWithoutExtension());
+    if (currentIRFile.existsAsFile())
+        xml->setAttribute ("currentIRFile", currentIRFile.getFullPathName());
+    if (! xml->writeTo (file))
+        return false;
+    currentUserPresetName = file.getFileNameWithoutExtension();
+    currentPresetIndex = -1;
+    return true;
+}
+
+bool BassmaniacsAudioProcessor::loadUserPreset (const juce::File& file)
+{
+    auto xml = juce::parseXML (file);
+    if (xml == nullptr || ! xml->hasTagName (apvts.state.getType()))
+        return false;
+    apvts.replaceState (juce::ValueTree::fromXml (*xml));
+    currentPresetIndex = -1;
+    currentUserPresetName = xml->hasAttribute ("presetName") ? xml->getStringAttribute ("presetName")
+                                                            : file.getFileNameWithoutExtension();
+    const juce::File irFile (xml->getStringAttribute ("currentIRFile"));
+    if (irFile.existsAsFile())
+        loadImpulseResponse (irFile);
+    return true;
 }
 
 void BassmaniacsAudioProcessor::applyPreset (int index)
@@ -109,6 +152,7 @@ void BassmaniacsAudioProcessor::applyPreset (int index)
         return;
 
     const auto& p = presets[index];
+    currentUserPresetName.clear();
     auto setParam = [this] (const char* id, float value)
     {
         if (auto* param = apvts.getParameter (id))
@@ -820,6 +864,7 @@ void BassmaniacsAudioProcessor::getStateInformation (juce::MemoryBlock& destData
     if (currentIRFile.existsAsFile())
         xml->setAttribute ("currentIRFile", currentIRFile.getFullPathName());
     xml->setAttribute ("currentPreset", currentPresetIndex);
+    xml->setAttribute ("currentUserPreset", currentUserPresetName);
     xml->setAttribute ("luxurySkin", luxurySkin ? 1 : 0);
     copyXmlToBinary (*xml, destData);
 }
@@ -835,6 +880,7 @@ void BassmaniacsAudioProcessor::setStateInformation (const void* data, int sizeI
             // Métadonnée d'affichage uniquement : les paramètres restaurés
             // ci-dessus font foi (on ne ré-applique pas le preset).
             currentPresetIndex = xmlState->getIntAttribute ("currentPreset", -1);
+            currentUserPresetName = xmlState->getStringAttribute ("currentUserPreset");
             luxurySkin = xmlState->getIntAttribute ("luxurySkin", 0) != 0;
 
             const juce::File restoredIR (xmlState->getStringAttribute ("currentIRFile"));

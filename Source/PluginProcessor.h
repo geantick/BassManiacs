@@ -115,11 +115,11 @@ void updateIRList(const juce::File& file);
     struct Preset
     {
         const char* name;
-        float gain, bass, mid, treble; // pas de volume/IR_GAIN : réglages utilisateur, jamais imposés (12/12)
+        float gain, bass, mid, treble; // pas de volume/IR_GAIN/PAD : réglages utilisateur, jamais imposés (12/12)
         bool drive;
         bool ampBassman;   // false = SVT, true = Bassman
         int midFreq;       // index du sélecteur SVT (0..4)
-        bool ultraLo, ultraHi, presenceOn, brightOn, inputPad;
+        bool ultraLo, ultraHi, presenceOn, brightOn;
     };
     static const Preset presets[];
     int currentPresetIndex { -1 }; // -1 = réglages libres ("Custom")

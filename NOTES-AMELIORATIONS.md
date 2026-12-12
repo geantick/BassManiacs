@@ -252,6 +252,15 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     preset. Les sessions existantes gardent leurs valeurs (état
     APVTS inchangé).
 
+16. ✅ **Le PAD −15 n'est plus imposé par les presets (12/12)** :
+    même famille que l'item 15 — tous les presets d'usine avaient
+    `inputPad=false`, donc changer de preset désactivait le pad
+    d'une basse active. Le pad est un réglage d'instrument/utilisateur
+    (comme IR LVL et le Volume) : champ retiré de `Preset` et de
+    `applyPreset()`. Il reste sauvegardé en session via l'APVTS,
+    comme avant. Vérifié au harnais : pad activé par l'utilisateur,
+    il survit à l'application d'un preset Bassman.
+
 ## Prochaine étape
 
 Tester dans REAPER (redémarrer REAPER pour recharger le binaire

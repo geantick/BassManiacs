@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <cmath>
 #include <memory>
 
 //==============================================================================
@@ -7,7 +8,9 @@ BassmaniacsAudioProcessor::BassmaniacsAudioProcessor()
     : AudioProcessor (BusesProperties()
                       .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
                       .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      oversampling (2, 0, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true),
+      // 2 canaux, facteur 2 = 2 étapes x2 => sur-échantillonnage x4.
+      // (L'ancien facteur 0 donnait un sur-échantillonnage x1 : aucun traitement.)
+      oversampling (2, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true),
       apvts (*this, nullptr, "Parameters", createParameterLayout())
 {
     // Initialisation avec des coefficients neutres
@@ -41,6 +44,7 @@ void BassmaniacsAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
 
     oversampling.reset();
     oversampling.initProcessing(static_cast<size_t>(samplesPerBlock));
+    setLatencySamples (static_cast<int> (oversampling.getLatencyInSamples()));
     
     cabinetSim.reset();
     cabinetSim.prepare(spec);
@@ -59,12 +63,24 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
 
     const int numSamples = buffer.getNumSamples();
 
-    // 1. SÉCURITÉ MONO->STÉRÉO
+    // 1. MONO -> STÉRÉO : uniquement si le canal droit est entièrement
+    // silencieux (source mono sur piste gauche). Une vraie entrée stéréo
+    // n'est plus écrasée.
     if (buffer.getNumChannels() >= 2)
     {
-        auto* leftRead = buffer.getReadPointer(0);
-        auto* rightWrite = buffer.getWritePointer(1);
-        juce::FloatVectorOperations::copy(rightWrite, leftRead, numSamples);
+        const auto* rightRead = buffer.getReadPointer(1);
+        bool rightIsSilent = true;
+        for (int s = 0; s < numSamples; ++s)
+        {
+            if (rightRead[s] != 0.0f) { rightIsSilent = false; break; }
+        }
+
+        if (rightIsSilent)
+        {
+            auto* leftRead = buffer.getReadPointer(0);
+            auto* rightWrite = buffer.getWritePointer(1);
+            juce::FloatVectorOperations::copy(rightWrite, leftRead, numSamples);
+        }
     }
 
     updateToneStack();
@@ -74,23 +90,36 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     const float volRaw = apvts.getRawParameterValue("VOLUME")->load();
     const bool driveOn = apvts.getRawParameterValue("DRIVE_ON")->load() > 0.5f;
 
-    // 3. DSP - SATURATION
-    for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+    // Lissage du gain sur ~20 ms (anti-zipper quand on tourne le knob)
+    if (smoothedGain < 0.0)
+        smoothedGain = gainRaw;
+    else if (auto sr = getSampleRate(); sr > 0.0)
     {
-        float* data = buffer.getWritePointer(ch);
-        
-        for (int s = 0; s < numSamples; ++s)
+        const auto alpha = 1.0 - std::exp (-(double) std::max (1, getBlockSize()) / (0.02 * sr));
+        smoothedGain += ((double) gainRaw - smoothedGain) * alpha;
+    }
+
+    // 3. DSP - SATURATION SUR-ÉCHANTILLONNÉE x4 (anti-aliasing)
+    juce::dsp::AudioBlock<float> block(buffer);
+    auto upBlock = oversampling.processSamplesUp (block);
+
+    const float gainFactor = static_cast<float> (smoothedGain) * 1.5f;
+    for (size_t ch = 0; ch < upBlock.getNumChannels(); ++ch)
+    {
+        float* data = upBlock.getChannelPointer(ch);
+
+        for (size_t s = 0; s < upBlock.getNumSamples(); ++s)
         {
             // On utilise un multiplicateur de 1.5f pour bien entendre la saturation
-            float inputSignal = data[s] * (gainRaw * 1.5f);
-            
+            float inputSignal = data[s] * gainFactor;
+
             if (driveOn)
             {
                 // Saturation typée "Drive" (Asymétrique pour plus de grain)
                 if (inputSignal > 0.0f)
                     data[s] = std::tanh(inputSignal);
                 else
-                    data[s] = std::tanh(inputSignal * 0.6f) * 1.4f; 
+                    data[s] = std::tanh(inputSignal * 0.6f) * 1.4f;
             }
             else
             {
@@ -100,8 +129,9 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         }
     }
 
-    // 4. EQ & IR
-    juce::dsp::AudioBlock<float> block(buffer);
+    oversampling.processSamplesDown (block);
+
+    // 4. EQ & IR (le bloc a déjà été défini pour l'oversampling)
     juce::dsp::ProcessContextReplacing<float> context(block);
 
     toneStackChain.process(context);
@@ -128,14 +158,38 @@ void BassmaniacsAudioProcessor::updateToneStack()
     auto sRate = getSampleRate();
     if (sRate <= 0.0) return;
 
-    float bVal = apvts.getRawParameterValue("BASS")->load();
-    float mVal = apvts.getRawParameterValue("MID")->load();
-    float tVal = apvts.getRawParameterValue("TREBLE")->load();
+    const float bVal = apvts.getRawParameterValue("BASS")->load();
+    const float mVal = apvts.getRawParameterValue("MID")->load();
+    const float tVal = apvts.getRawParameterValue("TREBLE")->load();
+
+    // Lissage sur ~20 ms : évite les clics quand les coefficients
+    // changent brutalement d'un bloc à l'autre.
+    if (! toneStackIsInitialised || sRate != lastToneStackSampleRate)
+    {
+        smoothedBass = bVal; smoothedMid = mVal; smoothedTreble = tVal;
+        toneStackIsInitialised = true;
+        lastToneStackSampleRate = sRate;
+        lastAppliedBass = lastAppliedMid = lastAppliedTreble = -1.0f; // forcer le recalcul
+    }
+    else
+    {
+        const auto alpha = 1.0f - std::exp (-(float) std::max (1, getBlockSize()) / (0.02f * (float) sRate));
+        smoothedBass   += (bVal - smoothedBass)   * alpha;
+        smoothedMid    += (mVal - smoothedMid)    * alpha;
+        smoothedTreble += (tVal - smoothedTreble) * alpha;
+    }
+
+    // Rien n'a bougé depuis les derniers coefficients appliqués : on saute
+    // le recalcul IIR (c'était le cas à chaque bloc jusqu'ici).
+    if (std::abs (smoothedBass - lastAppliedBass) < 1.0e-5f
+        && std::abs (smoothedMid - lastAppliedMid) < 1.0e-5f
+        && std::abs (smoothedTreble - lastAppliedTreble) < 1.0e-5f)
+        return;
 
     // Calcul des coefficients (Shelf pour Bass/Treble, Peak pour Mid)
-    auto low = juce::dsp::IIR::Coefficients<float>::makeLowShelf(sRate, 180.0f, 0.7f, juce::Decibels::decibelsToGain(bVal * 24.0f - 12.0f));
-    auto mid = juce::dsp::IIR::Coefficients<float>::makePeakFilter(sRate, 600.0f, 0.5f, juce::Decibels::decibelsToGain(mVal * 24.0f - 12.0f));
-    auto high = juce::dsp::IIR::Coefficients<float>::makeHighShelf(sRate, 3500.0f, 0.7f, juce::Decibels::decibelsToGain(tVal * 24.0f - 12.0f));
+    auto low = juce::dsp::IIR::Coefficients<float>::makeLowShelf(sRate, 180.0f, 0.7f, juce::Decibels::decibelsToGain(smoothedBass * 24.0f - 12.0f));
+    auto mid = juce::dsp::IIR::Coefficients<float>::makePeakFilter(sRate, 600.0f, 0.5f, juce::Decibels::decibelsToGain(smoothedMid * 24.0f - 12.0f));
+    auto high = juce::dsp::IIR::Coefficients<float>::makeHighShelf(sRate, 3500.0f, 0.7f, juce::Decibels::decibelsToGain(smoothedTreble * 24.0f - 12.0f));
 
     if (low && mid && high)
     {
@@ -143,6 +197,10 @@ void BassmaniacsAudioProcessor::updateToneStack()
         *toneStackChain.get<0>().state = *low;
         *toneStackChain.get<1>().state = *mid;
         *toneStackChain.get<2>().state = *high;
+
+        lastAppliedBass = smoothedBass;
+        lastAppliedMid = smoothedMid;
+        lastAppliedTreble = smoothedTreble;
     }
 }
 

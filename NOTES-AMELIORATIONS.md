@@ -17,12 +17,32 @@ identiques à l'original (`diff -r` sans écart).
 
 ## État de la compilation (12/12/2026)
 
-`make CONFIG=Debug` dans `Builds/LinuxMakefile/` échoue sur le
-header système manquant `X11/extensions/Xrandr.h`
-(paquet `libxrandr-dev` absent sur cette machine).
-Les chemins relatifs de la copie fonctionnent. Avant de recompiler :
-installer les dépendances JUCE Linux (dont `libxrandr-dev`,
-`libxinerama-dev`, `libxcursor-dev`).
+✅ **Build complet vérifié** : VST3 (18 Mo, Release) + Standalone
+liés sans erreur dans `Builds/LinuxMakefile/build/`.
+
+Cette machine n'a pas les headers de dev JUCE Linux
+(`libxrandr-dev`, `libxinerama-dev`, `libxcursor-dev`,
+`libxrender-dev`, `libxext-dev`, `libfreetype-dev`, GTK/WebKit).
+Sans sudo, la compilation a été faite avec les `.deb` téléchargés
+(`apt-get download`) et extraits dans `/tmp/opencode/juce-deps/root`,
+plus `-DJUCE_WEB_BROWSER=0` (le navigateur web JUCE n'est pas
+utilisé par ce plugin) :
+
+```
+make CONFIG=Release -j12 \
+  CPPFLAGS="-DJUCE_WEB_BROWSER=0 -I/tmp/opencode/juce-deps/root/usr/include -I/tmp/opencode/juce-deps/root/usr/include/freetype2" \
+  LDFLAGS="-L/tmp/opencode/juce-deps/root/usr/lib/x86_64-linux-gnu"
+```
+
+Alternative propre : installer les paquets ci-dessus
+(+ `libgtk-3-dev libwebkit2gtk-4.1-dev`) avec sudo, puis
+`make CONFIG=Release` sans les options ci-dessus.
+
+⚠️ Le post-build du Makefile échoue silencieusement
+(`cp: cannot overwrite non-directory '/home/tom/.vst3/BassManiacs.vst3'`) :
+ce fichier est une DLL Windows (8 janv.) qui bloque la copie du
+bundle Linux. Décider ensemble quoi en faire avant d'installer
+la v2 dans `~/.vst3/`.
 
 Le `.jucer` déclare encore un chemin de modules Linux obsolète
 (`../../juce`) alors que le Makefile utilise
@@ -39,20 +59,21 @@ GUI : 5 knobs bakélite, bouton Drive, 2 skins (Classic / Luxury).
 
 ## Pistes d'amélioration repérées à la lecture du code
 
-1. **Oversampling jamais utilisé** : `oversampling` est créé et
-   préparé dans `prepareToPlay`, mais `processBlock` sature
-   directement au taux d'échantillonnage d'origine → répliement
-   spectral (aliasing) sur la distorsion. Brancher la saturation
-   dans l'oversampling 2×/4×.
+1. ✅ **Oversampling branché (12/12)** : il était en fait à ×1
+   (`oversampling(2, 0, …)` = facteur 0 = étape factice dans JUCE 8).
+   Passé en vrai ×4 (`(2, 2, …)`), saturation `tanh` traitée dans
+   le bloc sur-échantillonné, `setLatencySamples` déclaré au DAW,
+   gain lissé sur ~20 ms.
 2. **Sauvegarde de l'IR absente** : `getStateInformation` ne stocke
    que les paramètres APVTS ; l'IR chargée n'est pas rechargée
    quand on rouvre la session DAW. Stocker le chemin dans l'état.
-3. **Mono→stéréo forcé** : dès que le buffer a ≥ 2 canaux, le canal
-   droit est écrasé par le gauche — une vraie entrée stéréo perd
-   sa spatialisation. Ne dupliquer que depuis un bus mono.
-4. **`updateToneStack()` à chaque bloc** : recalcule les
-   coefficients IIR en permanence (allocations). Ne recalculer que
-   si Bass/Mid/Treble changent, idéalement avec lissage.
+3. ✅ **Mono→stéréo corrigé (12/12)** : le canal droit n'est
+   recopié depuis la gauche que s'il est entièrement silencieux
+   sur le bloc. Une vraie entrée stéréo conserve sa spatialisation.
+4. ✅ **`updateToneStack()` optimisé (12/12)** : coefficients
+   recalculés uniquement si les valeurs lissées (~20 ms, anti-zipper)
+   ont bougé au-delà de 1e-5, avec réinitialisation forcée au
+   changement de sample rate.
 5. **Échelles de paramètres** : Gain linéaire 0–10, tone stack en
    0–1 mappé sur ±12 dB, Volume par défaut 0,5 (divise le niveau
    par 2). Passer en dB/log + unités affichées dans les knobs.
@@ -68,5 +89,7 @@ GUI : 5 knobs bakélite, bouton Drive, 2 skins (Classic / Luxury).
 
 ## Prochaine étape
 
-Choisir la première amélioration à appliquer ensemble
-(son/DSP en priorité ?), puis recompiler et tester dans REAPER.
+Tester la v2 dans REAPER (bundle Release dans
+`Builds/LinuxMakefile/build/BassManiacs.vst3/`). Sommet de la pile
+restante : **sauvegarde de l'IR en session** (point 2), puis
+échelles dB/presets (point 5) et UI (point 6).

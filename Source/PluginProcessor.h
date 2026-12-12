@@ -62,6 +62,14 @@ void updateIRList(const juce::File& file);
     // La chaîne utilise maintenant des filtres stéréo
     juce::dsp::ProcessorChain<StereoFilter, StereoFilter, StereoFilter> toneStackChain;
 
+    // Lissage des paramètres audio (anti-zipper) et cache des derniers
+    // coefficients appliqués : évite de recalculer les IIR à chaque bloc.
+    float smoothedBass { 0.5f }, smoothedMid { 0.5f }, smoothedTreble { 0.5f };
+    float lastAppliedBass { -1.0f }, lastAppliedMid { -1.0f }, lastAppliedTreble { -1.0f };
+    double lastToneStackSampleRate { 0.0 };
+    bool toneStackIsInitialised { false };
+    double smoothedGain { -1.0 };
+
     void updateToneStack();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BassmaniacsAudioProcessor)

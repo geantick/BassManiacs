@@ -44,6 +44,16 @@ ce fichier est une DLL Windows (8 janv.) qui bloque la copie du
 bundle Linux. Décider ensemble quoi en faire avant d'installer
 la v2 dans `~/.vst3/`.
 
+🚨 **Ne jamais installer pendant que REAPER tourne** (constaté
+12/12 : 3 crashs SIGBUS à 20:19:31, 20:24:15, 20:25:21, chacun à la
+seconde exacte d'un `make` de post-build). Le `cp -R` du Makefile
+écrase le `.so` **en place** (même inode, tronqué puis réécrit) ;
+REAPER a le fichier mappé en mémoire comme exécutable → pages
+tronquées → `SIGBUS/BUS_ADRERR` dans le code du plugin.
+Protocole : **fermer REAPER avant de compiler/installer**, ou
+installer via un fichier temporaire + `mv` (renommage atomique,
+l'ancien inode reste intact pour le processus en cours).
+
 Le `.jucer` déclare encore un chemin de modules Linux obsolète
 (`../../juce`) alors que le Makefile utilise
 `/home/tom/soft/JUCE/modules` : à corriger via Projucer quand on

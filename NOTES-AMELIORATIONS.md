@@ -216,6 +216,30 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     remet à zéro. Captures offscreen relues en zoom sur la rangée
     du bas (Luxury + Classic, aucun chevauchement gênant).
 
+14. ✅ **Tier 2 : préampli multi-étages + sag (12/12)** : la saturation
+    Drive (monolithique tanh asymétrique par mode) devient une
+    cascade de 3 étages `tanh(g·x+b)·s` séparés par des HP de
+    couplage 1 pôle (fc 22 Hz SVT / 28 Hz Bassman, à rate ×4) : le HP
+    bloque le DC du biais entre étages et crée l'interaction
+    graves/saturation. SVT : (0,80/+0,10/1,20 · 0,90/−0,07/1,10 ·
+    1,00/+0,05/1,00) ; Bassman : (0,75/+0,14/1,20 · 0,85/−0,10/1,10 ·
+    0,95/+0,08/1,05) ; makeup post-HP ×1,35 (SVT) / ×1,50 (Bassman)
+    pour restaurer des crêtes ≈1,2. **Sag d'alimentation** post-drive,
+    pré-tone-stack, Drive uniquement : détecteur LP 120 Hz (pic sur
+    le bloc, seuil 0,15→0,75), profondeur −4 dB Bassman / −1,5 dB SVT,
+    attaque ~15 ms, relâchement ~250 ms, rampe linéaire intra-bloc ;
+    retour doux à 1,0 en Clean. États HP/sag remis à zéro dans
+    `prepareToPlay`. Mode Clean inchangé. Vérifié par harnais +
+    simulation Python préalable de la cascade : offset DC résiduel
+    1e-5 (les HP bloquent le biais), sag sur échelon ×2 en régime
+    établi (ratio 0,762), relâchement à 96 % du niveau propre après
+    40 blocs faibles, limiteur toujours opérant (GR −3,1 dB mesuré
+    sur signal fort à 750 Hz). ⚠️ **Le rendu Drive change** par
+    rapport au tanh unique (fondamentales plus douces à travers le
+    cab de secours, niveau RMS 55 Hz moindre) : paramètres de presets
+    inchangés, ré-écoute et probable remontée du Gain nécessaires —
+    le Clean DI et les sessions non-Drive sont intacts.
+
 ## Prochaine étape
 
 Tester dans REAPER (redémarrer REAPER pour recharger le binaire
@@ -226,8 +250,9 @@ STYLE (textes lisibles en Luxury, peau conservée après réouverture),
 bouton DRIVE visible, IR `.aif/.flac` dans la navigation ‹ ›,
 switch AMP SVT/Bassman et ses options (Ultra Lo/Hi, sélecteur
 médiums, Pad/LED clip, Presence/Bright, cab de secours sans IR),
-écouter les presets SVT Growl/Sub et Bassman Tweed/Bright.
-Pistes restantes : Tier 2 (préampli multi-étages, sag, tone stack
-Bassman interactif réel), bump version 1.1.0 + correction du chemin
-de modules dans le `.jucer` via Projucer, presets supplémentaires
-utilisateur.
+écouter les presets SVT Growl/Sub et Bassman Tweed/Bright,
+**ré-écouter/re-voicer les presets Drive** après le préampli
+multi-étages + sag (item 14), surveiller LIM GR/OUT.
+Pistes restantes : tone stack Bassman interactif réel (Tier 2,
+reste), bump version 1.1.0 + correction du chemin de modules dans
+le `.jucer` via Projucer, presets supplémentaires utilisateur.

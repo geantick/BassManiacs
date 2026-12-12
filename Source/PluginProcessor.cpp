@@ -157,6 +157,18 @@ void BassmaniacsAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
     toneStackChain.reset();
     toneStackChain.prepare(spec);
 
+    // Reset des états préampli multi-étages + sag (Tier 2)
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        sagLp[ch] = 0.0f;
+        for (int st = 0; st < 3; ++st)
+        {
+            hpXPrev[ch][st] = 0.0f;
+            hpYPrev[ch][st] = 0.0f;
+        }
+    }
+    sagGainSmooth = sagGainPrev = 1.0f;
+
     // Cab de secours (aucune IR chargée) : coefficients fixes selon le SR
     cabFallbackChain.reset();
     cabFallbackChain.prepare(spec);
@@ -247,30 +259,55 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     auto upBlock = oversampling.processSamplesUp (block);
 
     const float gainFactor = static_cast<float> (smoothedGain) * 1.5f;
+
+    // Tier 2 — préampli multi-étages : 3 tanh biaisés séparés par des HP de
+    // couplage 1 pôle (le HP bloque le DC du biais entre étages et crée
+    // l'interaction graves/saturation). Gains AC petits signaux ≈0,93 (SVT)
+    // et ≈0,81 (Bassman), proches des anciennes courbes par-mode.
+    float stageGain[3], stageBias[3], stageScale[3];
+    float driveMakeup; // restaure les crêtes ≈1,2 de l'ancien tanh asymétrique
+    if (ampBassman)
+    {
+        stageGain[0] = 0.75f; stageBias[0] =  0.14f; stageScale[0] = 1.20f;
+        stageGain[1] = 0.85f; stageBias[1] = -0.10f; stageScale[1] = 1.10f;
+        stageGain[2] = 0.95f; stageBias[2] =  0.08f; stageScale[2] = 1.05f;
+        driveMakeup = 1.50f;
+    }
+    else
+    {
+        stageGain[0] = 0.80f; stageBias[0] =  0.10f; stageScale[0] = 1.20f;
+        stageGain[1] = 0.90f; stageBias[1] = -0.07f; stageScale[1] = 1.10f;
+        stageGain[2] = 1.00f; stageBias[2] =  0.05f; stageScale[2] = 1.00f;
+        driveMakeup = 1.35f;
+    }
+    const float hpFc = ampBassman ? 28.0f : 22.0f;
+    const float hpA = std::exp (-2.0f * juce::MathConstants<float>::pi * hpFc
+                                / ((float) getSampleRate() * oversampling.getOversamplingFactor()));
+
     for (size_t ch = 0; ch < upBlock.getNumChannels(); ++ch)
     {
         float* data = upBlock.getChannelPointer(ch);
+        const int chan = (int) juce::jmin<size_t> (ch, 1);
 
         for (size_t s = 0; s < upBlock.getNumSamples(); ++s)
         {
             // On utilise un multiplicateur de 1.5f pour bien entendre la saturation
             float inputSignal = data[s] * gainFactor;
 
-            if (driveOn && ampBassman)
+            if (driveOn)
             {
-                // Bassman simplifié : asymétrie douce, saturation plus molle
-                if (inputSignal > 0.0f)
-                    data[s] = std::tanh(inputSignal * 0.8f) * 1.15f;
-                else
-                    data[s] = std::tanh(inputSignal * 0.68f) * 1.15f;
-            }
-            else if (driveOn)
-            {
-                // Saturation typée "Drive" SVT (Asymétrique pour plus de grain)
-                if (inputSignal > 0.0f)
-                    data[s] = std::tanh(inputSignal);
-                else
-                    data[s] = std::tanh(inputSignal * 0.6f) * 1.4f;
+                float v = std::tanh (inputSignal * stageGain[0] + stageBias[0]) * stageScale[0];
+                for (int st = 0; st < 3; ++st)
+                {
+                    // HP 1 pôle : y = a*(yPrev + x - xPrev)
+                    const float y = hpA * (hpYPrev[chan][st] + v - hpXPrev[chan][st]);
+                    hpXPrev[chan][st] = v;
+                    hpYPrev[chan][st] = y;
+                    v = y;
+                    if (st < 2)
+                        v = std::tanh (v * stageGain[st + 1] + stageBias[st + 1]) * stageScale[st + 1];
+                }
+                data[s] = v * driveMakeup;
             }
             else
             {
@@ -290,6 +327,57 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     }
 
     oversampling.processSamplesDown (block);
+
+    // 3b. Sag d'alimentation (Tier 2, Drive uniquement) : l'enveloppe des
+    // graves (LP 120 Hz, pic sur le bloc) tire le gain vers le bas —
+    // attaque ~15 ms, relâchement ~250 ms, rampe linéaire sur le bloc.
+    // Profondeur max : Bassman (redressement tube) -4 dB, SVT -1,5 dB.
+    {
+        float sagTarget = 1.0f;
+        const double sr = getSampleRate();
+        if (driveOn && sr > 0.0)
+        {
+            const float lpA = std::exp (-2.0f * juce::MathConstants<float>::pi * 120.0f / (float) sr);
+            float lowPeak = 0.0f;
+            for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+            {
+                const int chan = juce::jmin (ch, 1);
+                const auto* d = buffer.getReadPointer (ch);
+                float lp = sagLp[chan];
+                for (int s = 0; s < numSamples; ++s)
+                {
+                    lp += (1.0f - lpA) * (d[s] - lp);
+                    lowPeak = juce::jmax (lowPeak, std::abs (lp));
+                }
+                sagLp[chan] = lp;
+            }
+            const float amount = juce::jlimit (0.0f, 1.0f, (lowPeak - 0.15f) / 0.6f);
+            const float depthDb = ampBassman ? 4.0f : 1.5f;
+            sagTarget = juce::Decibels::decibelsToGain (-depthDb * amount);
+        }
+
+        const float tau = sagTarget < sagGainSmooth ? 0.015f : 0.25f;
+        const float alpha = (sr > 0.0)
+                                ? 1.0f - std::exp (-(float) numSamples / (tau * (float) sr))
+                                : 1.0f;
+        sagGainPrev = sagGainSmooth;
+        sagGainSmooth += (sagTarget - sagGainSmooth) * alpha;
+
+        if (sagGainPrev != sagGainSmooth)
+        {
+            const float inc = (sagGainSmooth - sagGainPrev) / (float) juce::jmax (1, numSamples);
+            for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+            {
+                auto* d = buffer.getWritePointer (ch);
+                float g = sagGainPrev;
+                for (int s = 0; s < numSamples; ++s)
+                {
+                    g += inc;
+                    d[s] *= g;
+                }
+            }
+        }
+    }
 
     // 4. EQ & IR (le bloc a déjà été défini pour l'oversampling)
     juce::dsp::ProcessContextReplacing<float> context(block);

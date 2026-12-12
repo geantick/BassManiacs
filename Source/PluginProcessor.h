@@ -105,6 +105,13 @@ void updateIRList(const juce::File& file);
     double smoothedGain { -1.0 };
     double smoothedIrGain { -1.0 }; // linéaire, inclut la compensation JUCE x8
 
+    // Tier 2 : préampli multi-étages (HP de couplage 1 pôle entre étages)
+    // et sag d'alimentation (enveloppe des graves -> gain post-drive)
+    float hpXPrev[2][3] {}; // [canal][etage]
+    float hpYPrev[2][3] {};
+    float sagLp[2] {};
+    float sagGainSmooth { 1.0f }, sagGainPrev { 1.0f };
+
     struct Preset
     {
         const char* name;

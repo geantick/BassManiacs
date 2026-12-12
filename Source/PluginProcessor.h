@@ -85,6 +85,16 @@ void updateIRList(const juce::File& file);
 
     // Cab de secours quand aucune IR n'est chargée (HP + creux bas-mid + rolloff aigu)
     juce::dsp::ProcessorChain<StereoFilter, StereoFilter, StereoFilter> cabFallbackChain;
+
+    // Mode Bassman : tone stack FMV reel (MNA trapézoidal, voir updateBassmanStack)
+    // + Presence/Bright simplifiés en filtres séparés après le stack
+    StereoFilter presenceFilter, brightFilter;
+    struct CapState { double gc { 0.0 }, vPrev { 0.0 }, iPrev { 0.0 }; };
+    CapState manCapStates[2][3]; // [canal][cap : treble, bass, mid]
+    double mnaInv[7][7] {};
+    bool mnaReady { false };
+    float lastMnaBass { -1.0f }, lastMnaMid { -1.0f }, lastMnaTreble { -1.0f };
+    double lastMnaSampleRate { 0.0 };
     std::atomic<float> inputPeak { 0.0f };
     std::atomic<float> outputPeak { 0.0f };
     std::atomic<float> limiterGainMeter { 1.0f };
@@ -133,6 +143,8 @@ void updateIRList(const juce::File& file);
     void processLimiter (juce::AudioBuffer<float>& buffer, bool enabled);
 
     void updateToneStack();
+    void updateBassmanStack(); // reconstruit la matrice MNA si les pots ont bougé
+    void processBassmanStack (juce::AudioBuffer<float>& buffer);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BassmaniacsAudioProcessor)
 };

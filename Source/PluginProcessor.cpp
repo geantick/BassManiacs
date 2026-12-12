@@ -26,6 +26,8 @@ BassmaniacsAudioProcessor::BassmaniacsAudioProcessor()
     *cabFallbackChain.get<0>().state = *initialCoeffs;
     *cabFallbackChain.get<1>().state = *initialCoeffs;
     *cabFallbackChain.get<2>().state = *initialCoeffs;
+    *presenceFilter.state = *initialCoeffs;
+    *brightFilter.state = *initialCoeffs;
 
 }
 
@@ -168,6 +170,16 @@ void BassmaniacsAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
         }
     }
     sagGainSmooth = sagGainPrev = 1.0f;
+
+    // Reset MNA Bassman + filtres Presence/Bright séparés
+    for (auto& caps : manCapStates)
+        for (auto& cap : caps)
+            cap = CapState {};
+    mnaReady = false;
+    presenceFilter.reset();
+    presenceFilter.prepare (spec);
+    brightFilter.reset();
+    brightFilter.prepare (spec);
 
     // Cab de secours (aucune IR chargée) : coefficients fixes selon le SR
     cabFallbackChain.reset();
@@ -382,7 +394,17 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     // 4. EQ & IR (le bloc a déjà été défini pour l'oversampling)
     juce::dsp::ProcessContextReplacing<float> context(block);
 
-    toneStackChain.process(context);
+    if (ampBassman)
+    {
+        // Tone stack FMV réel (MNA) puis Presence/Bright simplifiés
+        processBassmanStack (buffer);
+        presenceFilter.process (context);
+        brightFilter.process (context);
+    }
+    else
+    {
+        toneStackChain.process (context);
+    }
 
     if (irIsLoaded.load())
     {
@@ -416,6 +438,157 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     }
     outputPeak.store (outPeak, std::memory_order_relaxed);
 }
+namespace
+{
+    // Inverse 7x7 Gauss-Jordan avec pivot partiel (matrice du stack FMV)
+    bool invert7x7 (const double input[7][7], double output[7][7])
+    {
+        double a[7][14] {};
+        for (int i = 0; i < 7; ++i)
+        {
+            for (int j = 0; j < 7; ++j) a[i][j] = input[i][j];
+            a[i][i + 7] = 1.0;
+        }
+        for (int col = 0; col < 7; ++col)
+        {
+            int pivot = col;
+            for (int r = col + 1; r < 7; ++r)
+                if (std::abs (a[r][col]) > std::abs (a[pivot][col])) pivot = r;
+            if (std::abs (a[pivot][col]) < 1.0e-18) return false;
+            if (pivot != col)
+                for (int j = 0; j < 14; ++j) std::swap (a[col][j], a[pivot][j]);
+
+            const double invPivot = 1.0 / a[col][col];
+            for (int j = 0; j < 14; ++j) a[col][j] *= invPivot;
+            for (int r = 0; r < 7; ++r)
+            {
+                if (r == col) continue;
+                const double factor = a[r][col];
+                if (factor != 0.0)
+                    for (int j = 0; j < 14; ++j) a[r][j] -= factor * a[col][j];
+            }
+        }
+        for (int i = 0; i < 7; ++i)
+            for (int j = 0; j < 7; ++j) output[i][j] = a[i][j + 7];
+        return true;
+    }
+}
+
+//==============================================================================
+// Tone stack Bassman 5F6-A réel (FMV passif interactif, valeurs "factory"
+// Robinette : slope 100k, C treble 250pF, C bass .1uF, C mid .02uF,
+// pots Treble 250k / Bass 1M (rhéostat) / Mid 25k, source cathode follower
+// 1,3k, charge 1M). Nœuds : 0 IN, 1 S (bas slope), 2 haut Treble, 3 OUT
+// (curseur Treble), 4 bas Treble, 5 haut Mid, 6 curseur Mid.
+// Discrétisation trapézoïdale (compagnons RC), validée en Python contre
+// la réponse analogique (écart < 0,1 dB jusqu'a 6,4 kHz).
+void BassmaniacsAudioProcessor::updateBassmanStack()
+{
+    const double sr = getSampleRate();
+    if (sr <= 0.0) return;
+
+    const bool changed = ! mnaReady || sr != lastMnaSampleRate
+        || std::abs (smoothedBass - lastMnaBass) > 1.0e-4f
+        || std::abs (smoothedMid - lastMnaMid) > 1.0e-4f
+        || std::abs (smoothedTreble - lastMnaTreble) > 1.0e-4f
+        || std::abs (smoothedPresence - lastAppliedPresence) > 1.0e-4f
+        || std::abs (smoothedBright - lastAppliedBright) > 1.0e-4f;
+    if (! changed) return;
+
+    double G[7][7] {};
+    auto addR = [&G] (int a, int b, double r)
+    {
+        const double g = 1.0 / r;
+        G[a][a] += g; G[b][b] += g; G[a][b] -= g; G[b][a] -= g;
+    };
+    auto addC = [&G, sr] (int a, int b, double c, double& gcOut)
+    {
+        gcOut = 2.0 * c * sr; // trapézoïdal : Gc = 2C/T
+        G[a][a] += gcOut; G[b][b] += gcOut; G[a][b] -= gcOut; G[b][a] -= gcOut;
+    };
+
+    G[0][0] += 1.0 / 1300.0;                                   // Rin (cathode follower)
+    addR (0, 1, 100e3);                                        // slope resistor
+    addC (0, 2, 250e-12, manCapStates[0][0].gc);               // treble cap
+    addR (2, 3, juce::jmax ((1.0 - smoothedTreble) * 250e3, 20.0)); // treble pot, haut
+    addR (3, 4, juce::jmax (smoothedTreble * 250e3, 20.0));         // treble pot, bas
+    G[3][3] += 1.0 / 1.0e6;                                    // charge aval 1M
+    addC (1, 4, 0.1e-6, manCapStates[0][1].gc);                // bass cap
+    addR (4, 5, juce::jmax ((double) smoothedBass * 1.0e6, 50.0));  // bass pot (rhéostat)
+    addC (1, 6, 0.02e-6, manCapStates[0][2].gc);               // mid cap
+    addR (5, 6, juce::jmax ((1.0 - smoothedMid) * 25e3, 20.0));     // mid pot, haut
+    G[6][6] += 1.0 / juce::jmax ((double) smoothedMid * 25e3, 20.0); // mid pot, bas -> GND
+
+    for (int ch = 0; ch < 2; ++ch) // gc identique par canal (les états vPrev/iPrev restent)
+        for (int i = 0; i < 3; ++i)
+            manCapStates[ch][i].gc = manCapStates[0][i].gc;
+
+    double inv[7][7] {};
+    if (! invert7x7 (G, inv)) return;
+    for (int i = 0; i < 7; ++i)
+        for (int j = 0; j < 7; ++j)
+            mnaInv[i][j] = inv[i][j];
+
+    if (auto presence = juce::dsp::IIR::Coefficients<float>::makePeakFilter ((float) sr, 4500.0f, 0.8f,
+                                                                             juce::Decibels::decibelsToGain (6.0f * smoothedPresence)))
+        *presenceFilter.state = *presence;
+    if (auto bright = juce::dsp::IIR::Coefficients<float>::makePeakFilter ((float) sr, 3000.0f, 0.8f,
+                                                                           juce::Decibels::decibelsToGain (6.0f * smoothedBright)))
+        *brightFilter.state = *bright;
+
+    lastMnaBass = smoothedBass; lastMnaMid = smoothedMid; lastMnaTreble = smoothedTreble;
+    lastAppliedPresence = smoothedPresence; lastAppliedBright = smoothedBright;
+    lastMnaSampleRate = sr;
+    mnaReady = true;
+}
+
+void BassmaniacsAudioProcessor::processBassmanStack (juce::AudioBuffer<float>& buffer)
+{
+    if (! mnaReady) return;
+
+    // Compensation de la perte d'insertion du stack passif (+6,7 dB =
+    // réponse a 100 Hz a midi, prototype Python) : comme le gain du
+    // ou des étages suivants dans l'ampli réel.
+    static constexpr double makeup = 2.16;
+    static constexpr int capA[3] = { 0, 1, 1 }; // IN->Ttop, S->Tbot, S->MW
+    static constexpr int capB[3] = { 2, 4, 6 };
+    const double rinG = 1.0 / 1300.0;
+
+    for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+    {
+        auto* d = buffer.getWritePointer (ch);
+        auto& caps = manCapStates[juce::jmin (ch, 1)];
+        const int numSamples = buffer.getNumSamples();
+
+        for (int s = 0; s < numSamples; ++s)
+        {
+            double rhs[7] {};
+            rhs[0] = d[s] * rinG; // source idéale derrière Rin
+            for (int i = 0; i < 3; ++i)
+            {
+                const double inj = caps[i].gc * caps[i].vPrev + caps[i].iPrev;
+                rhs[capA[i]] += inj;
+                rhs[capB[i]] -= inj;
+            }
+
+            double v[7] {};
+            for (int i = 0; i < 7; ++i)
+                for (int j = 0; j < 7; ++j)
+                    v[i] += mnaInv[i][j] * rhs[j];
+
+            for (int i = 0; i < 3; ++i)
+            {
+                const double vNow = v[capA[i]] - v[capB[i]];
+                const double iNew = caps[i].gc * (vNow - caps[i].vPrev) - caps[i].iPrev;
+                caps[i].vPrev = vNow;
+                caps[i].iPrev = iNew;
+            }
+
+            d[s] = (float) (v[3] * makeup); // OUT = curseur du pot Treble
+        }
+    }
+}
+
 void BassmaniacsAudioProcessor::updateToneStack()
 {
     auto sRate = getSampleRate();
@@ -458,6 +631,13 @@ void BassmaniacsAudioProcessor::updateToneStack()
         smoothedUltraHi   += (ultraHiTarget - smoothedUltraHi)     * alpha;
         smoothedPresence  += (presenceTarget - smoothedPresence)   * alpha;
         smoothedBright    += (brightTarget - smoothedBright)       * alpha;
+    }
+
+    // Mode Bassman : stack FMV réel (MNA) + Presence/Bright séparés
+    if (ampBassman)
+    {
+        updateBassmanStack();
+        return;
     }
 
     // Rien n'a bougé depuis les derniers coefficients appliqués : on saute

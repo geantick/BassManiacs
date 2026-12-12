@@ -261,6 +261,31 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     comme avant. Vérifié au harnais : pad activé par l'utilisateur,
     il survit à l'application d'un preset Bassman.
 
+17. ✅ **Tone stack Bassman réel (FMV 5F6-A, 12/12)** : le mode
+    Bassman abandonne les 3 biquads simplifiés pour le réseau RC
+    passif interactif du 5F6-A, valeurs « factory » Robinette
+    (slope 100k, C treble 250pF, C bass .1uF, C mid .02uF, pots
+    Treble 250k subdivisé par son curseur = sortie, Bass 1M en
+    rhéostat, Mid 25k subdivisé par son curseur, source 1,3k
+    cathode follower, charge 1M). Implémentation MNA 7 nœuds avec
+    compagnons trapézoïdaux des condensateurs : matrice de
+    conductances inversée (Gauss-Jordan double) seulement quand un
+    pot a bougé au-delà de 1e-4 (valeurs lissées existantes), états
+    par canal, makeup +6,7 dB fixe (perte d'insertion à 100 Hz à
+    midi). Presence/Bright conservés en filtres séparés après le
+    stack. Prototype Python préalable : réponse analogique nodale
+    (scoop à midi −16,5 dB @400 Hz, creusé à −24 dB mid min) puis
+    simulation temporelle trapézoïdale fidèle à <0,1 dB jusqu'à
+    6,4 kHz (le backward-Euler dérivait de 0,8 dB — écarté).
+    Vérifié au harnais C++ en ratios à fréquence fixe (attendus
+    analogiques entre parenthèses) : Bass min @100 Hz −8,6 dB
+    (−9,0), Mid min @800 Hz −7,6 dB (−7,6), Treble max @6,4 kHz
+    +5,1 dB (+5,1). Le mode SVT garde son tone stack biquad
+    inchangé. ⚠️ Le caractère Bassman devient celui du vrai
+    circuit : scoop marqué à midi, knobs fortement interactifs,
+    Mid qui « monte » en perdant des médiums quand on le baisse —
+    les presets Bassman Tweed/Bright sont à ré-écouter/re-voicer.
+
 ## Prochaine étape
 
 Tester dans REAPER (redémarrer REAPER pour recharger le binaire
@@ -274,6 +299,7 @@ médiums, Pad/LED clip, Presence/Bright, cab de secours sans IR),
 écouter les presets SVT Growl/Sub et Bassman Tweed/Bright,
 **ré-écouter/re-voicer les presets Drive** après le préampli
 multi-étages + sag (item 14), surveiller LIM GR/OUT.
-Pistes restantes : tone stack Bassman interactif réel (Tier 2,
-reste), bump version 1.1.0 + correction du chemin de modules dans
-le `.jucer` via Projucer, presets supplémentaires utilisateur.
+Pistes restantes : bump version 1.1.0 + correction du chemin de
+modules dans le `.jucer` via Projucer, presets supplémentaires
+utilisateur. (Tier 2 terminé : préampli multi-étages + sag item 14,
+tone stack Bassman réel item 17.)

@@ -305,6 +305,24 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     la fenêtre était sauvegardée à 350 px peut ouvrir rognée en bas
     : redimensionner la fenêtre une fois pour retrouver le bandeau.
 
+19. ✅ **Bump 1.1.0 + chemin de modules corrigé (12/12)** : version
+    portée à 1.1.0 via `Projucer --set-version 1.1.0` (CLI, même
+    Projucer 8.0.12 que le projet : churn limité aux chaînes de
+    version dans les 3 exporters + `JuceHeader.h`/
+    `JucePluginDefines.h` ; le label de version de l'éditeur suit
+    automatiquement). Chemins de modules de l'exporter LINUX_MAKE
+    corrigés dans le `.jucer` : `../../juce` (inexistant) →
+    `../../../soft/JUCE/modules` (relatif au dossier projet) ;
+    inchangés pour VS2026 (chemins Windows de la machine de build
+    Windows) et Xcode. Les chemins restent de toute façon inertes
+    tant que `useGlobalPath=1` (c'est le chemin global de Projucer
+    qui alimente le Makefile, inchangé). `BinaryData.cpp` régénéré
+    par Projucer restauré depuis le commit précédent (mêmes données,
+    formatage du script de fond conservé, LF restauré dans
+    `BinaryData.h`) : le diff final ne contient que versions +
+    chemins. Build Release revérifié après resave, harnais vert,
+    capture avec label « v1.1.0 ».
+
 ## Prochaine étape
 
 Tester dans REAPER (redémarrer REAPER pour recharger le binaire
@@ -317,8 +335,11 @@ switch AMP SVT/Bassman et ses options (Ultra Lo/Hi, sélecteur
 médiums, Pad/LED clip, Presence/Bright, cab de secours sans IR),
 écouter les presets SVT Growl/Sub et Bassman Tweed/Bright,
 **ré-écouter/re-voicer les presets Drive** après le préampli
-multi-étages + sag (item 14), surveiller LIM GR/OUT.
-Pistes restantes : bump version 1.1.0 + correction du chemin de
-modules dans le `.jucer` via Projucer, presets supplémentaires
-utilisateur. (Tier 2 terminé : préampli multi-étages + sag item 14,
-tone stack Bassman réel item 17.)
+multi-étages + sag (item 14) et le tone stack Bassman réel
+(item 17), surveiller LIM GR/OUT, vérifier SAVE/LOAD PRESET
+(item 18, redimensionner la fenêtre si elle est restée à 350 px)
+et le label « v1.1.0 » (item 19).
+Pistes restantes : aucune du backlog d'origine — tout est fait
+(Tier 1 item 12, metering 13, Tier 2 items 14+17, presets 15/16/18,
+bump 19). Restent les ajustements à l'écoute (re-voicing presets)
+et les idées neuves à inventer ensemble.

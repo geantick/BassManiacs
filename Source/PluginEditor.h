@@ -23,13 +23,14 @@ public:
     void openFileBrowser();
     void updateIRDisplay();
     void updatePresetDisplay();
+    void updateSkinColours();
 
 private:
     BassmaniacsAudioProcessor& audioProcessor;
     CustomKnob customKnobLookAndFeel;
 
     juce::Slider gainSlider, bassSlider, midSlider, trebleSlider, irGainSlider, volSlider;
-    juce::ToggleButton driveButton;
+    juce::TextButton driveButton { "DRIVE" };
     juce::TextButton loadIRButton { "Load IR" }, nextIRButton { ">" }, prevIRButton { "<" }, skinButton { "STYLE" }, limiterButton { "LIMIT" };
     juce::TextButton presetPrevButton { "<" }, presetNextButton { ">" };
     juce::Label irNameLabel;

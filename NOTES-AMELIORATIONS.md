@@ -97,13 +97,17 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
    ±12 dB, Volume, IR LVL) avec conversion inverse pour la saisie
    clavier. Les plages internes des paramètres sont volontairement
    inchangées pour ne pas casser les sessions sauvegardées.
-6. **UI** : texte des sliders noir même en skin Luxury, bouton
-   Drive invisible (`setAlpha(0)`) dont la zone de clic doit rester
-   synchro avec le dessin custom dans `paint()`.
-7. **Navigation IR** : la liste ne cherche que `*.wav` alors que le
-   sélecteur accepte aussi `.aif` ; `currentIRName`/`irFiles` sont
-   accédés depuis l'éditeur et le processeur sans protection
-   pendant que l'audio tourne.
+6. ✅ **UI peau Luxury + Drive visible (12/12)** : textboxes des
+   knobs et labels en blanc sur fond semi-transparent en Luxury
+   (noir en Classic), peau **persistée en session** (attribut
+   `luxurySkin` de l'état). Le bouton DRIVE est maintenant un vrai
+   `TextButton` basculant visible (surligné quand actif), le switch
+   dessiné dans `paint()` est supprimé (LED + libellé conservés).
+7. ✅ **Navigation IR étendue (12/12)** : `*.wav/*.aif/*.aiff/*.flac`
+   dans la liste précédent/suivant (tri naturel) et dans le sélecteur.
+   Reste mineur : `currentIRName`/`irFiles` sont accédés côté éditeur
+   uniquement (thread message) ; l'audio ne lit que l'`atomic irIsLoaded`
+   et le moteur de convolution interne thread-safe de JUCE.
 8. ✅ **Mode Clean transparent (12/12)** : linéaire sous le genou
    0,8 (−2 dBFS), soft-knee `tanh` seulement au-dessus (C¹ continu),
    même gain petits signaux qu'avant. Sûr grâce au limiteur final.
@@ -126,7 +130,9 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
 Tester dans REAPER (redémarrer REAPER pour recharger le binaire
 installé dans `~/.vst3/BassManiacs.vst3/`, l'installation atomique
 cf. ci-dessus ne crash pas le processus en cours mais ne recharge
-pas le nouveau code dans l'instance déjà ouverte) : presets,
-affichage dB des knobs, Clean DI transparent.
-Sommet de la pile restante : UI peau Luxury + bouton Drive
-(point 6), navigation IR `.aif/.flac` (point 7).
+pas le nouveau code dans l'instance déjà ouverte) : basculer peau
+STYLE (textes lisibles en Luxury, peau conservée après réouverture),
+bouton DRIVE visible, IR `.aif/.flac` dans la navigation ‹ ›.
+Pistes restantes : bump version 1.1.0 + correction du chemin de
+modules dans le `.jucer` via Projucer, presets supplémentaires
+utilisateur, metering de sortie.

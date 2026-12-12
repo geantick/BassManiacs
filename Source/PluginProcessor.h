@@ -9,6 +9,10 @@ public:
     
     void loadImpulseResponse(const juce::File& file);
 
+    // Peau de l'éditeur (persistée dans l'état, hors paramètres APVTS)
+    bool getLuxurySkin() const { return luxurySkin; }
+    void setLuxurySkin (bool shouldUseLuxurySkin) { luxurySkin = shouldUseLuxurySkin; }
+
     // Presets d'usine (internes, l'API programs VST reste inchangée)
     int getNumPresets() const;
     juce::String getPresetName (int index) const;
@@ -87,6 +91,7 @@ void updateIRList(const juce::File& file);
     };
     static const Preset presets[];
     int currentPresetIndex { -1 }; // -1 = réglages libres ("Custom")
+    bool luxurySkin { false };
 
     // Limiteur de sécurité post-IR/post-Volume : ligne à retard = lookahead.
     juce::AudioBuffer<float> limiterDelayBuffer;

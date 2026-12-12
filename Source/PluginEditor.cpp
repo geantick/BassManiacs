@@ -39,6 +39,7 @@ BassmaniacsAudioProcessorEditor::BassmaniacsAudioProcessorEditor (BassmaniacsAud
 {
     // CHARGEMENT DE L'IMAGE
     luxuryBackground = juce::ImageCache::getFromMemory (BinaryData::background_png, BinaryData::background_pngSize);
+    useLuxurySkin = audioProcessor.getLuxurySkin();
 
     // BOUTON STYLE (Correction de l'erreur C2280 ici)
     addAndMakeVisible(skinButton);
@@ -48,15 +49,10 @@ BassmaniacsAudioProcessorEditor::BassmaniacsAudioProcessorEditor (BassmaniacsAud
     limiterButton.setClickingTogglesState(true);
 
 skinButton.onClick = [this] {
-    useLuxurySkin = !useLuxurySkin; 
-    
-    // On crée le message séparément pour éviter les erreurs de pointeur
-    juce::String debugMessage = "Skin change ! Etat : ";
-    debugMessage += (useLuxurySkin ? "Luxury" : "Classic");
-    
-    juce::Logger::writeToLog (debugMessage);
-    
-    repaint(); 
+    useLuxurySkin = !useLuxurySkin;
+    audioProcessor.setLuxurySkin (useLuxurySkin); // persistée en session
+    updateSkinColours();
+    repaint();
 };
 
     // CONFIGURATION SLIDERS
@@ -96,10 +92,9 @@ skinButton.onClick = [this] {
     irGainSlider.textFromValueFunction = ([] (double v) { return juce::String (v, 1) + " dB"; });
     irGainSlider.valueFromTextFunction = ([] (const juce::String& t) { return t.getDoubleValue(); });
 
-    // BOUTON DRIVE (Invisible pour laisser le dessin du paint apparaître)
+    // BOUTON DRIVE visible (TextButton basculant, surligné quand actif)
     addAndMakeVisible (driveButton);
-    driveButton.setAlpha(0.0f); 
-    driveButton.setClickingTogglesState(true); 
+    driveButton.setClickingTogglesState(true);
     driveButton.onClick = [this] { repaint(); };
 
     // ATTACHMENTS
@@ -145,6 +140,9 @@ skinButton.onClick = [this] {
         audioProcessor.applyPreset (current >= 0 && current + 1 < count ? current + 1 : 0);
         updatePresetDisplay();
     };
+
+    updateSkinColours(); // applique la peau restaurée (textboxes + labels)
+    repaint();
 
     setSize (600, 350);
 }
@@ -198,22 +196,13 @@ void BassmaniacsAudioProcessorEditor::paint (juce::Graphics& g)
     int satY = 245;
     bool isDriveActive = audioProcessor.apvts.getRawParameterValue("DRIVE_ON")->load() > 0.5f;
 
-    // LED
+    // LED + libellé (le bouton DRIVE visible est à droite, cf. resized())
     g.setColour (isDriveActive ? juce::Colours::red : juce::Colours::black.brighter(0.2f));
-    g.fillEllipse (static_cast<float>(centerX) - 95.0f, static_cast<float>(satY) - 6.0f, 12.0f, 12.0f);
+    g.fillEllipse (static_cast<float>(centerX) - 118.0f, static_cast<float>(satY) - 6.0f, 12.0f, 12.0f);
 
-    // TEXTE (Adaptation couleur selon le skin)
     g.setColour (useLuxurySkin ? juce::Colours::white : juce::Colours::black);
     g.setFont (juce::FontOptions(16.0f).withStyle("Bold"));
-    g.drawText ("SATURATION", centerX - 75, satY - 15, 150, 30, juce::Justification::centred);
-
-    // SWITCH
-    juce::Rectangle<int> switchRect (centerX + 60, satY - 10, 40, 20);
-    g.setColour (juce::Colours::black.brighter(0.2f));
-    g.fillRoundedRectangle (switchRect.toFloat(), 4.0f);
-    g.setColour (juce::Colours::silver);
-    auto thumb = isDriveActive ? switchRect.removeFromRight(20).reduced(2) : switchRect.removeFromLeft(20).reduced(2);
-    g.fillRoundedRectangle (thumb.toFloat(), 3.0f);
+    g.drawText ("SATURATION", centerX - 100, satY - 15, 140, 30, juce::Justification::centred);
 }
 
 void BassmaniacsAudioProcessorEditor::resized() 
@@ -241,7 +230,7 @@ void BassmaniacsAudioProcessorEditor::resized()
 
     // 3. Section Basse (Saturation et IR)
     int centerX = getWidth() / 2;
-    driveButton.setBounds(centerX + 60, 245, 40, 20); 
+    driveButton.setBounds(centerX + 55, 231, 80, 28);
     
     loadIRButton.setBounds(centerX - 80, 275, 160, 30);
     prevIRButton.setBounds(centerX - 130, 310, 40, 30);
@@ -256,7 +245,7 @@ void BassmaniacsAudioProcessorEditor::openFileBrowser()
         ? audioProcessor.getCurrentIRFile().getParentDirectory()
         : juce::File::getSpecialLocation(juce::File::userHomeDirectory);
     fileChooser = std::make_unique<juce::FileChooser> ("Select IR...",
-        startDirectory, "*.wav;*.aif");
+        startDirectory, "*.wav;*.aif;*.aiff;*.flac");
     auto chooserFlags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
     fileChooser->launchAsync (chooserFlags, [this] (const juce::FileChooser& fc) {
         auto file = fc.getResult();
@@ -273,4 +262,22 @@ void BassmaniacsAudioProcessorEditor::updateIRDisplay() {
 
 void BassmaniacsAudioProcessorEditor::updatePresetDisplay() {
     presetLabel.setText(audioProcessor.getPresetName(audioProcessor.getCurrentPresetIndex()), juce::dontSendNotification);
+}
+
+// Textes des textboxes et labels : noir sur Classic, blanc sur Luxury
+// (avec fond semi-transparent pour rester lisible sur l'image).
+void BassmaniacsAudioProcessorEditor::updateSkinColours() {
+    const auto textColour = useLuxurySkin ? juce::Colours::white : juce::Colours::black;
+    const auto backColour = useLuxurySkin ? juce::Colours::black.withAlpha (0.4f) : juce::Colours::transparentBlack;
+
+    juce::Slider* sliders[] = { &gainSlider, &bassSlider, &midSlider, &trebleSlider, &irGainSlider, &volSlider };
+    for (auto* s : sliders)
+    {
+        s->setColour (juce::Slider::textBoxTextColourId, textColour);
+        s->setColour (juce::Slider::textBoxBackgroundColourId, backColour);
+        s->setColour (juce::Slider::textBoxHighlightColourId, textColour);
+    }
+
+    irNameLabel.setColour (juce::Label::textColourId, textColour);
+    presetLabel.setColour (juce::Label::textColourId, textColour);
 }

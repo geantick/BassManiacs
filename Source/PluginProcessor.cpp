@@ -418,6 +418,7 @@ void BassmaniacsAudioProcessor::getStateInformation (juce::MemoryBlock& destData
     if (currentIRFile.existsAsFile())
         xml->setAttribute ("currentIRFile", currentIRFile.getFullPathName());
     xml->setAttribute ("currentPreset", currentPresetIndex);
+    xml->setAttribute ("luxurySkin", luxurySkin ? 1 : 0);
     copyXmlToBinary (*xml, destData);
 }
 
@@ -432,6 +433,7 @@ void BassmaniacsAudioProcessor::setStateInformation (const void* data, int sizeI
             // Métadonnée d'affichage uniquement : les paramètres restaurés
             // ci-dessus font foi (on ne ré-applique pas le preset).
             currentPresetIndex = xmlState->getIntAttribute ("currentPreset", -1);
+            luxurySkin = xmlState->getIntAttribute ("luxurySkin", 0) != 0;
 
             const juce::File restoredIR (xmlState->getStringAttribute ("currentIRFile"));
             if (restoredIR.existsAsFile())
@@ -452,8 +454,12 @@ juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 void BassmaniacsAudioProcessor::updateIRList(const juce::File& file)
 {
     currentDirectory = file.getParentDirectory();
-    // Correction : findChildFiles au lieu de findAllFilesWithin
-    irFiles = currentDirectory.findChildFiles(juce::File::TypesOfFileToFind::findFiles, false, "*.wav");
+    // Tous les formats acceptés par le sélecteur, triés naturellement
+    irFiles.clear();
+    for (auto* ext : { "*.wav", "*.aif", "*.aiff", "*.flac" })
+        irFiles.addArray (currentDirectory.findChildFiles (juce::File::TypesOfFileToFind::findFiles, false, ext));
+    juce::File::NaturalFileComparator comparator (false);
+    irFiles.sort (comparator);
     
     for (int i = 0; i < irFiles.size(); ++i)
     {

@@ -240,6 +240,18 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     inchangés, ré-écoute et probable remontée du Gain nécessaires —
     le Clean DI et les sessions non-Drive sont intacts.
 
+15. ✅ **Les presets n'imposent plus IR LVL ni Volume (12/12)** :
+    constaté à l'écoute — à chaque changement de preset, le niveau
+    d'IR revenait à la valeur du preset (0 dB, +3 dB pour Modern
+    Drive), obligeant à le rebaisser à chaque fois. `IR_GAIN` et
+    `VOLUME` sont des réglages de sortie/cab de l'utilisateur :
+    retirés de la structure `Preset` et de `applyPreset()`. Un preset
+    d'usine ne règle plus que le son de l'ampli (Gain, Bass/Mid/
+    Treble, Drive, modèle, options). Vérifié au harnais : IR_GAIN
+    −8 dB et Volume 0,8 personnalisés survivent à un changement de
+    preset. Les sessions existantes gardent leurs valeurs (état
+    APVTS inchangé).
+
 ## Prochaine étape
 
 Tester dans REAPER (redémarrer REAPER pour recharger le binaire

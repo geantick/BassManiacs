@@ -78,17 +78,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout BassmaniacsAudioProcessor::c
 //==============================================================================
 const BassmaniacsAudioProcessor::Preset BassmaniacsAudioProcessor::presets[] =
 {
-    // nom            Gain  Bass   Mid   Treble Volume IR_Gain Drive  Bassman MidFq UltraLo UltraHi Pres  Bright Pad
-    { "Clean DI",       2.0f, 0.55f, 0.50f, 0.50f, 0.5f, 0.0f, false, false, 2, false, false, false, false, false },
-    { "Finger Classic", 3.0f, 0.65f, 0.50f, 0.45f, 0.5f, 0.0f, true,  false, 2, false, false, false, false, false },
-    { "Pick Attack",    4.5f, 0.50f, 0.60f, 0.75f, 0.5f, 0.0f, true,  false, 3, false, true,  false, false, false },
-    { "Modern Drive",   7.0f, 0.60f, 0.45f, 0.60f, 0.5f, 3.0f, true,  false, 2, false, true,  false, false, false },
-    { "Sub Dub",        2.5f, 0.85f, 0.35f, 0.30f, 0.5f, 0.0f, true,  false, 0, true,  false, false, false, false },
-    { "Slap Scoop",     3.5f, 0.75f, 0.25f, 0.70f, 0.5f, 0.0f, true,  false, 1, false, true,  false, false, false },
-    { "SVT Growl",      6.5f, 0.55f, 0.62f, 0.55f, 0.5f, 0.0f, true,  false, 1, false, true,  false, false, false },
-    { "SVT Sub",        3.0f, 0.80f, 0.40f, 0.35f, 0.5f, 0.0f, false, false, 0, true,  false, false, false, false },
-    { "Bassman Tweed",  4.5f, 0.60f, 0.55f, 0.60f, 0.5f, 0.0f, true,  true,  2, false, false, true,  true,  false },
-    { "Bassman Bright", 2.5f, 0.50f, 0.50f, 0.70f, 0.5f, 0.0f, false, true,  2, false, false, true,  true,  false },
+    // nom            Gain  Bass   Mid   Treble Drive  Bassman MidFq UltraLo UltraHi Pres  Bright Pad
+    { "Clean DI",       2.0f, 0.55f, 0.50f, 0.50f, false, false, 2, false, false, false, false, false },
+    { "Finger Classic", 3.0f, 0.65f, 0.50f, 0.45f, true,  false, 2, false, false, false, false, false },
+    { "Pick Attack",    4.5f, 0.50f, 0.60f, 0.75f, true,  false, 3, false, true,  false, false, false },
+    { "Modern Drive",   7.0f, 0.60f, 0.45f, 0.60f, true,  false, 2, false, true,  false, false, false },
+    { "Sub Dub",        2.5f, 0.85f, 0.35f, 0.30f, true,  false, 0, true,  false, false, false, false },
+    { "Slap Scoop",     3.5f, 0.75f, 0.25f, 0.70f, true,  false, 1, false, true,  false, false, false },
+    { "SVT Growl",      6.5f, 0.55f, 0.62f, 0.55f, true,  false, 1, false, true,  false, false, false },
+    { "SVT Sub",        3.0f, 0.80f, 0.40f, 0.35f, false, false, 0, true,  false, false, false, false },
+    { "Bassman Tweed",  4.5f, 0.60f, 0.55f, 0.60f, true,  true,  2, false, false, true,  true,  false },
+    { "Bassman Bright", 2.5f, 0.50f, 0.50f, 0.70f, false, true,  2, false, false, true,  true,  false },
 };
 
 int BassmaniacsAudioProcessor::getNumPresets() const
@@ -117,8 +117,9 @@ void BassmaniacsAudioProcessor::applyPreset (int index)
     setParam ("BASS", p.bass);
     setParam ("MID", p.mid);
     setParam ("TREBLE", p.treble);
-    setParam ("VOLUME", p.volume);
-    setParam ("IR_GAIN", p.irGain);
+    // VOLUME et IR_GAIN volontairement non touchés : ce sont les réglages
+    // de sortie/cab de l'utilisateur (constaté 12/12 : devoir les refaire
+    // à chaque changement de preset). Un preset = le son de l'ampli.
     setParam ("DRIVE_ON", p.drive ? 1.0f : 0.0f);
     setParam ("AMP_BASSMAN", p.ampBassman ? 1.0f : 0.0f);
     setParam ("MID_FREQ", (float) p.midFreq); // choice : valeur brute = index (le lambda convertit en 0..1)

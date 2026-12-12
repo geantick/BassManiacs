@@ -27,13 +27,13 @@ private:
     BassmaniacsAudioProcessor& audioProcessor;
     CustomKnob customKnobLookAndFeel;
 
-    juce::Slider gainSlider, bassSlider, midSlider, trebleSlider, volSlider;
+    juce::Slider gainSlider, bassSlider, midSlider, trebleSlider, irGainSlider, volSlider;
     juce::ToggleButton driveButton;
     juce::TextButton loadIRButton { "Load IR" }, nextIRButton { ">" }, prevIRButton { "<" }, skinButton { "STYLE" };
     juce::Label irNameLabel;
 
     using Attachment = juce::AudioProcessorValueTreeState::SliderAttachment;
-    std::unique_ptr<Attachment> gainAtt, bassAtt, midAtt, trebleAtt, volAtt;
+    std::unique_ptr<Attachment> gainAtt, bassAtt, midAtt, trebleAtt, irGainAtt, volAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> driveAttachment;
     
     std::unique_ptr<juce::FileChooser> fileChooser;

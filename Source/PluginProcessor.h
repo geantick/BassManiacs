@@ -33,6 +33,7 @@ void changeProgramName (int index, const juce::String& newName) override;
     void loadNextIR();
 void loadPreviousIR();
 juce::String getActiveIRName() const { return currentIRName; }
+juce::File getCurrentIRFile() const { return currentIRFile; }
 
     #ifndef JucePlugin_PreferredChannelConfigurations
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
@@ -50,6 +51,7 @@ private:
     juce::dsp::Convolution cabinetSim;
     
     juce::String currentIRName { "Aucune IR" };
+    juce::File currentIRFile;
 juce::File currentDirectory;
 juce::Array<juce::File> irFiles;
 int currentIRIndex = -1;
@@ -69,6 +71,7 @@ void updateIRList(const juce::File& file);
     double lastToneStackSampleRate { 0.0 };
     bool toneStackIsInitialised { false };
     double smoothedGain { -1.0 };
+    double smoothedIrGain { -1.0 }; // linéaire, inclut la compensation JUCE x8
 
     void updateToneStack();
 

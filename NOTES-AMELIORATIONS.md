@@ -55,7 +55,7 @@ Chaîne audio : Gain → saturation `tanh` asymétrique (mode Drive) ou
 limiteur doux (mode Clean) → tone stack 3 filtres IIR (Bass 180 Hz /
 Mid 600 Hz / Treble 3,5 kHz, ±12 dB) → convolution IR de cabinet
 (`.wav`, navigation précédent/suivant) → Volume.
-GUI : 5 knobs bakélite, bouton Drive, 2 skins (Classic / Luxury).
+GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
 
 ## Pistes d'amélioration repérées à la lecture du code
 
@@ -64,9 +64,14 @@ GUI : 5 knobs bakélite, bouton Drive, 2 skins (Classic / Luxury).
    Passé en vrai ×4 (`(2, 2, …)`), saturation `tanh` traitée dans
    le bloc sur-échantillonné, `setLatencySamples` déclaré au DAW,
    gain lissé sur ~20 ms.
-2. **Sauvegarde de l'IR absente** : `getStateInformation` ne stocke
-   que les paramètres APVTS ; l'IR chargée n'est pas rechargée
-   quand on rouvre la session DAW. Stocker le chemin dans l'état.
+2. ✅ **Baisse de niveau IR corrigée + sauvegarde (12/12)** :
+   JUCE normalise l'énergie de l'IR à 0,125/√Σh²
+   (`calculateNormalisationFactor`), soit −18,06 dB RMS systématiques.
+   Compensation fixe ×8 après convolution + paramètre **IR_GAIN**
+   (−24…+24 dB, défaut 0 = niveau dry retrouvé, lissé ~20 ms).
+   Le chemin de l'IR est stocké dans l'état (`currentIRFile`) et
+   rechargé à la réouverture ; le sélecteur rouvre dans le dossier
+   de l'IR courante (ex. `/run/media/tom/COMMUN/IR/`).
 3. ✅ **Mono→stéréo corrigé (12/12)** : le canal droit n'est
    recopié depuis la gauche que s'il est entièrement silencieux
    sur le bloc. Une vraie entrée stéréo conserve sa spatialisation.
@@ -89,7 +94,9 @@ GUI : 5 knobs bakélite, bouton Drive, 2 skins (Classic / Luxury).
 
 ## Prochaine étape
 
-Tester la v2 dans REAPER (bundle Release dans
-`Builds/LinuxMakefile/build/BassManiacs.vst3/`). Sommet de la pile
-restante : **sauvegarde de l'IR en session** (point 2), puis
-échelles dB/presets (point 5) et UI (point 6).
+Tester dans REAPER (redémarrer REAPER pour recharger le binaire
+installé dans `~/.vst3/BassManiacs.vst3/`) : charger une IR depuis
+`/run/media/tom/COMMUN/IR/`, vérifier que le niveau ne chute plus
+et que l'IR persiste après fermeture/réouverture du projet.
+Sommet de la pile restante : échelles dB/presets (point 5),
+UI (point 6), navigation IR `.aif/.flac` (point 7).

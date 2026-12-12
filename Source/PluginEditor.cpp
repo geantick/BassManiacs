@@ -71,6 +71,7 @@ skinButton.onClick = [this] {
     setupSlider(bassSlider);
     setupSlider(midSlider);
     setupSlider(trebleSlider);
+    setupSlider(irGainSlider);
     setupSlider(volSlider);
 
     // BOUTON DRIVE (Invisible pour laisser le dessin du paint apparaître)
@@ -84,6 +85,7 @@ skinButton.onClick = [this] {
     bassAtt = std::make_unique<Attachment>(audioProcessor.apvts, "BASS", bassSlider);
     midAtt = std::make_unique<Attachment>(audioProcessor.apvts, "MID", midSlider);
     trebleAtt = std::make_unique<Attachment>(audioProcessor.apvts, "TREBLE", trebleSlider);
+    irGainAtt = std::make_unique<Attachment>(audioProcessor.apvts, "IR_GAIN", irGainSlider);
     volAtt = std::make_unique<Attachment>(audioProcessor.apvts, "VOLUME", volSlider);
     driveAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "DRIVE_ON", driveButton);
 
@@ -93,7 +95,7 @@ skinButton.onClick = [this] {
     addAndMakeVisible(nextIRButton);
     addAndMakeVisible(prevIRButton);
     addAndMakeVisible(irNameLabel);
-    irNameLabel.setText("Aucune IR", juce::dontSendNotification);
+    irNameLabel.setText(audioProcessor.getActiveIRName(), juce::dontSendNotification);
     irNameLabel.setJustificationType(juce::Justification::centred);
 
     prevIRButton.onClick = [this] { audioProcessor.loadPreviousIR(); updateIRDisplay(); };
@@ -108,6 +110,7 @@ BassmaniacsAudioProcessorEditor::~BassmaniacsAudioProcessorEditor()
     bassSlider.setLookAndFeel(nullptr);
     midSlider.setLookAndFeel(nullptr);
     trebleSlider.setLookAndFeel(nullptr);
+    irGainSlider.setLookAndFeel(nullptr);
     volSlider.setLookAndFeel(nullptr);
 }
 
@@ -141,6 +144,7 @@ void BassmaniacsAudioProcessorEditor::paint (juce::Graphics& g)
     g.drawText("BASS", bassSlider.getX(), bassSlider.getY() - 15, bassSlider.getWidth(), 20, juce::Justification::centred);
     g.drawText("MID", midSlider.getX(), midSlider.getY() - 15, midSlider.getWidth(), 20, juce::Justification::centred);
     g.drawText("TREBLE", trebleSlider.getX(), trebleSlider.getY() - 15, trebleSlider.getWidth(), 20, juce::Justification::centred);
+    g.drawText("IR LVL", irGainSlider.getX(), irGainSlider.getY() - 15, irGainSlider.getWidth(), 20, juce::Justification::centred);
     g.drawText("VOL", volSlider.getX(), volSlider.getY() - 15, volSlider.getWidth(), 20, juce::Justification::centred);
     
     
@@ -177,12 +181,13 @@ void BassmaniacsAudioProcessorEditor::resized()
 
     // 2. On prend la zone des sliders (on commence donc sous la barre de 40px)
     auto sliderArea = area.removeFromTop(200); 
-    int sliderWidth = sliderArea.getWidth() / 5;
-    
+    int sliderWidth = sliderArea.getWidth() / 6;
+
     gainSlider.setBounds(sliderArea.removeFromLeft(sliderWidth).reduced(10));
     bassSlider.setBounds(sliderArea.removeFromLeft(sliderWidth).reduced(10));
     midSlider.setBounds(sliderArea.removeFromLeft(sliderWidth).reduced(10));
     trebleSlider.setBounds(sliderArea.removeFromLeft(sliderWidth).reduced(10));
+    irGainSlider.setBounds(sliderArea.removeFromLeft(sliderWidth).reduced(10));
     volSlider.setBounds(sliderArea.reduced(10));
 
     // 3. Section Basse (Saturation et IR)
@@ -197,8 +202,12 @@ void BassmaniacsAudioProcessorEditor::resized()
 
 void BassmaniacsAudioProcessorEditor::openFileBrowser() 
 {
+    // Ouvrir dans le dossier de l'IR courante si elle existe, sinon le dossier utilisateur
+    const auto startDirectory = audioProcessor.getCurrentIRFile().existsAsFile()
+        ? audioProcessor.getCurrentIRFile().getParentDirectory()
+        : juce::File::getSpecialLocation(juce::File::userHomeDirectory);
     fileChooser = std::make_unique<juce::FileChooser> ("Select IR...",
-        juce::File::getSpecialLocation(juce::File::userHomeDirectory), "*.wav;*.aif");
+        startDirectory, "*.wav;*.aif");
     auto chooserFlags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
     fileChooser->launchAsync (chooserFlags, [this] (const juce::FileChooser& fc) {
         auto file = fc.getResult();

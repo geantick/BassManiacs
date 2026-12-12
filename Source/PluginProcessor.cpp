@@ -31,6 +31,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout BassmaniacsAudioProcessor::c
     params.push_back(std::make_unique<juce::AudioParameterFloat>("MID", "Mid", 0.0f, 1.0f, 0.5f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>("TREBLE", "Treble", 0.0f, 1.0f, 0.5f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>("VOLUME", "Volume", 0.0f, 1.0f, 0.5f));
+    // Gain d'IR en dB, relatif à la compensation automatique (voir processBlock)
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("IR_GAIN", "IR Gain", -24.0f, 24.0f, 0.0f));
     params.push_back(std::make_unique<juce::AudioParameterBool>("DRIVE_ON", "Drive Mode", true));
     return { params.begin(), params.end() };
 }
@@ -88,6 +90,7 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     // 2. RÉCUPÉRATION UNIQUE DES PARAMÈTRES (Pas de redéfinition ici)
     const float gainRaw = apvts.getRawParameterValue("GAIN")->load();
     const float volRaw = apvts.getRawParameterValue("VOLUME")->load();
+    const float irGainDb = apvts.getRawParameterValue("IR_GAIN")->load();
     const bool driveOn = apvts.getRawParameterValue("DRIVE_ON")->load() > 0.5f;
 
     // Lissage du gain sur ~20 ms (anti-zipper quand on tourne le knob)
@@ -97,6 +100,19 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     {
         const auto alpha = 1.0 - std::exp (-(double) std::max (1, getBlockSize()) / (0.02 * sr));
         smoothedGain += ((double) gainRaw - smoothedGain) * alpha;
+    }
+
+    // Compensation du gain d'IR : JUCE normalise l'énergie de l'IR à
+    // 0.125/√Σh² (juce_Convolution.cpp), soit -18.06 dB systématiques.
+    // Le facteur x8 ramène le niveau RMS à celui du dry ; IR_GAIN (dB)
+    // permet ensuite d'ajuster. Lissage ~20 ms comme le gain de saturation.
+    const double irGainTarget = (double) juce::Decibels::decibelsToGain (irGainDb) * 8.0;
+    if (smoothedIrGain < 0.0)
+        smoothedIrGain = irGainTarget;
+    else if (auto sr = getSampleRate(); sr > 0.0)
+    {
+        const auto alpha = 1.0 - std::exp (-(double) std::max (1, getBlockSize()) / (0.02 * sr));
+        smoothedIrGain += (irGainTarget - smoothedIrGain) * alpha;
     }
 
     // 3. DSP - SATURATION SUR-ÉCHANTILLONNÉE x4 (anti-aliasing)
@@ -137,7 +153,10 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     toneStackChain.process(context);
 
     if (irIsLoaded.load())
+    {
         cabinetSim.process(context);
+        buffer.applyGain(static_cast<float>(smoothedIrGain));
+    }
 
     // 5. VOLUME FINAL
     buffer.applyGain(volRaw);
@@ -233,6 +252,9 @@ void BassmaniacsAudioProcessor::getStateInformation (juce::MemoryBlock& destData
 {
     auto state = apvts.copyState();
     std::unique_ptr<juce::XmlElement> xml (state.createXml());
+    // Sauvegarde le chemin de l'IR pour la recharger à la réouverture du projet
+    if (currentIRFile.existsAsFile())
+        xml->setAttribute ("currentIRFile", currentIRFile.getFullPathName());
     copyXmlToBinary (*xml, destData);
 }
 
@@ -241,7 +263,13 @@ void BassmaniacsAudioProcessor::setStateInformation (const void* data, int sizeI
     std::unique_ptr<juce::XmlElement> xmlState (getXmlFromBinary (data, sizeInBytes));
     if (xmlState.get() != nullptr)
         if (xmlState->hasTagName (apvts.state.getType()))
+        {
             apvts.replaceState (juce::ValueTree::fromXml (*xmlState));
+
+            const juce::File restoredIR (xmlState->getStringAttribute ("currentIRFile"));
+            if (restoredIR.existsAsFile())
+                loadImpulseResponse (restoredIR);
+        }
 }
 
 juce::AudioProcessorEditor* BassmaniacsAudioProcessor::createEditor() 
@@ -295,6 +323,7 @@ void BassmaniacsAudioProcessor::loadImpulseResponse(const juce::File& file)
                                    juce::dsp::Convolution::Normalise::yes);
     
     currentIRName = file.getFileNameWithoutExtension();
+    currentIRFile = file;
     irIsLoaded = true;
     
     if (currentDirectory != file.getParentDirectory())

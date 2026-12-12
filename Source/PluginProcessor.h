@@ -22,6 +22,10 @@ public:
     // Pic d'entrée depuis le dernier relevé (LED clip de l'éditeur, thread-safe)
     float takeInputPeak() { return inputPeak.exchange (0.0f); }
 
+    // Metering de sortie (même principe, thread-safe)
+    float takeOutputPeak() { return outputPeak.exchange (0.0f); }
+    float getLimiterGainMeter() const { return limiterGainMeter.load (std::memory_order_relaxed); }
+
     // Méthodes standards JUCE
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
@@ -82,6 +86,8 @@ void updateIRList(const juce::File& file);
     // Cab de secours quand aucune IR n'est chargée (HP + creux bas-mid + rolloff aigu)
     juce::dsp::ProcessorChain<StereoFilter, StereoFilter, StereoFilter> cabFallbackChain;
     std::atomic<float> inputPeak { 0.0f };
+    std::atomic<float> outputPeak { 0.0f };
+    std::atomic<float> limiterGainMeter { 1.0f };
 
     // Lissage des paramètres audio (anti-zipper) et cache des derniers
     // coefficients appliqués : évite de recalculer les IIR à chaque bloc.

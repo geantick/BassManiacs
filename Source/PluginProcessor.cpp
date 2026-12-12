@@ -314,6 +314,8 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     processLimiter (buffer, limiterOn);
 
     // 7. SÉCURITÉ ANTI-NaN (On garde le nettoyage pour la stabilité)
+    // + pic de sortie post-limiteur pour le metering de l'éditeur
+    float outPeak = 0.0f;
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
     {
         float* data = buffer.getWritePointer(ch);
@@ -321,8 +323,10 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         {
             if (std::isnan(data[s]) || std::isinf(data[s]))
                 data[s] = 0.0f;
+            outPeak = juce::jmax (outPeak, std::abs (data[s]));
         }
     }
+    outputPeak.store (outPeak, std::memory_order_relaxed);
 }
 void BassmaniacsAudioProcessor::updateToneStack()
 {
@@ -511,6 +515,7 @@ void BassmaniacsAudioProcessor::processLimiter (juce::AudioBuffer<float>& buffer
     }
 
     limiterGain = endGain;
+    limiterGainMeter.store (limiterGain, std::memory_order_relaxed); // metering GR de l'éditeur
     limiterWritePosition = writePos + numSamples;
 }
 

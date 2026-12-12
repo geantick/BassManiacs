@@ -198,6 +198,24 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     sessions (plus de sous-graves, moins de bas-mid) — voulu,
     conforme au manuel Ampeg.
 
+13. ✅ **Metering de sortie (12/12)** : pic post-limiteur et gain
+    reduction du limiteur, mesurés côté audio en `atomic`
+    (`outputPeak` accumulé dans la boucle anti-NaN après
+    `processLimiter`, `limiterGainMeter` publié en fin de
+    `processLimiter`) et lus par le timer de l'éditeur (porté à
+    30 Hz). Affichage dans `paint()` sur les deux cellules libres
+    de la rangée du bas : **LIM GR** à gauche (barre remplie depuis
+    la droite, 0 dB au bord droit, échelle 20 dB, orange→rouge,
+    placée sous le losange du fond Luxury), **OUT** à droite (pic
+    −60..0 dB, segments vert/jaune/rouge + ligne de crête à chute
+    lente, chute du niveau ×0,82/tick, GR attaque immédiate /
+    relâchement lissé ×0,15). Repaints partiels des deux zones
+    seulement. Vérifié par harnais : signal fort + limiteur on →
+    gain 0,598 (−4,5 dB) et pic post-limiteur 0,814 (< plafond
+    −1 dBFS) ; limiteur off → gain 1,000 ; `takeOutputPeak()`
+    remet à zéro. Captures offscreen relues en zoom sur la rangée
+    du bas (Luxury + Classic, aucun chevauchement gênant).
+
 ## Prochaine étape
 
 Tester dans REAPER (redémarrer REAPER pour recharger le binaire
@@ -212,4 +230,4 @@ médiums, Pad/LED clip, Presence/Bright, cab de secours sans IR),
 Pistes restantes : Tier 2 (préampli multi-étages, sag, tone stack
 Bassman interactif réel), bump version 1.1.0 + correction du chemin
 de modules dans le `.jucer` via Projucer, presets supplémentaires
-utilisateur, metering de sortie.
+utilisateur.

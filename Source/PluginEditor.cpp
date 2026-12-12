@@ -279,7 +279,7 @@ skinButton.onClick = [this] {
     updateAmpButtonText();
     updateMidFreqButtonText();
     updateModeButtons();
-    startTimerHz (20); // LED clip + synchro des libellés AMP/MID (automation hôte)
+    startTimerHz (30); // LED clip + metering de sortie + synchro des libellés AMP/MID (automation hôte)
     repaint();
 
     setSize (600, 350);
@@ -301,6 +301,57 @@ BassmaniacsAudioProcessorEditor::~BassmaniacsAudioProcessorEditor()
                                        &presenceButton, &brightButton, &padButton };
     for (auto* b : allButtons)
         b->setLookAndFeel (nullptr);
+}
+
+//==============================================================================
+// Metering : niveau linéaire -> fraction d'échelle -60..0 dB
+static float levelToMeterFrac (float level)
+{
+    const float db = juce::Decibels::gainToDecibels (juce::jmax (level, 1.0e-4f));
+    return juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f);
+}
+
+// Barre de metering : OUT remplie depuis la gauche (segments vert/jaune/rouge
+// + ligne de crête), GR remplie depuis la droite (0 dB au bord droit)
+static void drawMeterBar (juce::Graphics& g, int x, int y, int w, int h,
+                          float frac, bool grMeter, bool useLuxurySkin, float peakHoldFrac)
+{
+    g.setColour (useLuxurySkin ? juce::Colour (10, 8, 5).withAlpha (0.85f)
+                               : juce::Colours::black.withAlpha (0.18f));
+    g.fillRoundedRectangle ((float) x, (float) y, (float) w, (float) h, 2.0f);
+
+    const float fw = (float) w * juce::jlimit (0.0f, 1.0f, frac);
+
+    if (grMeter)
+    {
+        if (fw > 0.5f)
+        {
+            g.setColour (frac > 0.5f ? juce::Colours::red.brighter (0.1f) : juce::Colour (232, 150, 32));
+            g.fillRoundedRectangle ((float) x + (float) w - fw, (float) y, fw, (float) h, 2.0f);
+        }
+        return;
+    }
+
+    struct Segment { float from, to; juce::Colour colour; };
+    const Segment segments[] = { { 0.0f, 0.75f, juce::Colour (53, 196, 106) },
+                                  { 0.75f, 0.9f, juce::Colour (232, 200, 50) },
+                                  { 0.9f, 1.01f, juce::Colour (224, 60, 49) } };
+    for (const auto& seg : segments)
+    {
+        const float segW = fw - (float) w * seg.from;
+        if (segW <= 0.0f)
+            continue;
+        g.setColour (seg.colour);
+        g.fillRect ((float) x + (float) w * seg.from, (float) y,
+                    juce::jmin (segW, (float) w * (seg.to - seg.from)), (float) h);
+    }
+
+    if (peakHoldFrac > 0.01f)
+    {
+        g.setColour (juce::Colours::white.withAlpha (0.9f));
+        const float px = (float) x + (float) w * juce::jlimit (0.0f, 1.0f, peakHoldFrac);
+        g.fillRect (px - 0.5f, (float) y - 1.0f, 2.0f, (float) h + 2.0f);
+    }
 }
 
 //==============================================================================
@@ -358,6 +409,13 @@ void BassmaniacsAudioProcessorEditor::paint (juce::Graphics& g)
     g.setColour (useLuxurySkin ? juce::Colours::white : juce::Colours::black);
     g.setFont (juce::FontOptions(11.0f).withStyle("Bold"));
     g.drawText ("CLIP IN", 466, 289, 70, 16, juce::Justification::centredLeft);
+
+    // Metering : GR du limiteur (bas gauche) et pic de sortie (bas droite)
+    g.setFont (juce::FontOptions(9.0f).withStyle("Bold"));
+    g.drawText ("LIM GR", 14, 288, 78, 11, juce::Justification::centredLeft);
+    g.drawText ("OUT", 492, 312, 88, 11, juce::Justification::centredLeft);
+    drawMeterBar (g, 14, 314, 78, 8, juce::jlimit (0.0f, 1.0f, -grMeterDb / 20.0f), true, useLuxurySkin, 0.0f); // sous le losange du fond
+    drawMeterBar (g, 492, 324, 84, 8, levelToMeterFrac (outMeterLevel), false, useLuxurySkin, outPeakHoldFrac);
 }
 
 void BassmaniacsAudioProcessorEditor::resized() 
@@ -494,7 +552,7 @@ void BassmaniacsAudioProcessorEditor::timerCallback()
     if (audioProcessor.takeInputPeak() > 0.891251f) // -1 dBFS
     {
         if (! clipLedOn) { clipLedOn = true; ledChanged = true; }
-        clipHoldTicks = 10; // ~0,5 s
+        clipHoldTicks = 15; // ~0,5 s a 30 Hz
     }
     else if (clipLedOn && --clipHoldTicks <= 0)
     {
@@ -509,6 +567,19 @@ void BassmaniacsAudioProcessorEditor::timerCallback()
         updateModeButtons();
     }
     updateMidFreqButtonText();
+
+    // Metering : pic de sortie (crête relevée côté audio, chute exponentielle)
+    const float outPeak = audioProcessor.takeOutputPeak();
+    outMeterLevel = juce::jmax (outPeak, outMeterLevel * 0.82f);
+    outPeakHoldFrac = juce::jmax (levelToMeterFrac (outMeterLevel), outPeakHoldFrac * 0.995f);
+
+    // GR du limiteur : attaque immédiate, relâchement lissé (~0,15/tick)
+    const float grDb = juce::jlimit (-30.0f, 0.0f,
+                                     juce::Decibels::gainToDecibels (juce::jmax (audioProcessor.getLimiterGainMeter(), 1.0e-4f)));
+    grMeterDb = (grDb < grMeterDb) ? grDb : grMeterDb + (grDb - grMeterDb) * 0.15f;
+
+    repaint (14, 288, 78, 34);  // barre LIM GR (label + barre sous le losange)
+    repaint (492, 312, 88, 20); // barre OUT
 
     if (ledChanged)
         repaint();

@@ -85,5 +85,12 @@ private:
     int clipHoldTicks { 0 };
     bool lastAmpBassman { false };
 
+    // Metering de sortie : niveau crête lissé (chute exponentielle au timer)
+    // et ligne de crête max ; GR du limiteur en dB (affichage attaque rapide,
+    // relâchement lissé côté éditeur)
+    float outMeterLevel { 0.0f };
+    float outPeakHoldFrac { 0.0f };
+    float grMeterDb { 0.0f };
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BassmaniacsAudioProcessorEditor)
 };

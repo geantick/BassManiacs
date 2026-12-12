@@ -78,6 +78,24 @@ skinButton.onClick = [this] {
     setupSlider(irGainSlider);
     setupSlider(volSlider);
 
+    // Affichage des valeurs en dB dans les textboxes (conversion inverse
+    // pour la saisie au clavier). Les plages de paramètres restent
+    // inchangées : compatibilité des sessions existantes préservée.
+    gainSlider.textFromValueFunction = ([] (double v) { return v <= 0.001 ? juce::String ("-inf dB") : juce::String (juce::Decibels::gainToDecibels (v * 1.5), 1) + " dB"; });
+    gainSlider.valueFromTextFunction = ([] (const juce::String& t) { return juce::Decibels::decibelsToGain ((float) t.getDoubleValue()) / 1.5; });
+
+    const auto toneText = [] (double v) { return juce::String (v * 24.0 - 12.0, 1) + " dB"; };
+    const auto toneFromText = [] (const juce::String& t) { return (t.getDoubleValue() + 12.0) / 24.0; };
+    bassSlider.textFromValueFunction = (toneText);   bassSlider.valueFromTextFunction = (toneFromText);
+    midSlider.textFromValueFunction = (toneText);    midSlider.valueFromTextFunction = (toneFromText);
+    trebleSlider.textFromValueFunction = (toneText); trebleSlider.valueFromTextFunction = (toneFromText);
+
+    volSlider.textFromValueFunction = ([] (double v) { return v <= 0.001 ? juce::String ("-inf dB") : juce::String (juce::Decibels::gainToDecibels (v), 1) + " dB"; });
+    volSlider.valueFromTextFunction = ([] (const juce::String& t) { return (double) juce::Decibels::decibelsToGain ((float) t.getDoubleValue()); });
+
+    irGainSlider.textFromValueFunction = ([] (double v) { return juce::String (v, 1) + " dB"; });
+    irGainSlider.valueFromTextFunction = ([] (const juce::String& t) { return t.getDoubleValue(); });
+
     // BOUTON DRIVE (Invisible pour laisser le dessin du paint apparaître)
     addAndMakeVisible (driveButton);
     driveButton.setAlpha(0.0f); 
@@ -105,6 +123,28 @@ skinButton.onClick = [this] {
 
     prevIRButton.onClick = [this] { audioProcessor.loadPreviousIR(); updateIRDisplay(); };
     nextIRButton.onClick = [this] { audioProcessor.loadNextIR(); updateIRDisplay(); };
+
+    // PRESETS SECTION (haut gauche, dans la barre de contrôle)
+    addAndMakeVisible (presetPrevButton);
+    addAndMakeVisible (presetNextButton);
+    addAndMakeVisible (presetLabel);
+    presetLabel.setJustificationType (juce::Justification::centred);
+    updatePresetDisplay();
+
+    presetPrevButton.onClick = [this]
+    {
+        const int count = audioProcessor.getNumPresets();
+        const int current = audioProcessor.getCurrentPresetIndex();
+        audioProcessor.applyPreset (current > 0 ? current - 1 : count - 1);
+        updatePresetDisplay();
+    };
+    presetNextButton.onClick = [this]
+    {
+        const int count = audioProcessor.getNumPresets();
+        const int current = audioProcessor.getCurrentPresetIndex();
+        audioProcessor.applyPreset (current >= 0 && current + 1 < count ? current + 1 : 0);
+        updatePresetDisplay();
+    };
 
     setSize (600, 350);
 }
@@ -184,6 +224,9 @@ void BassmaniacsAudioProcessorEditor::resized()
     auto topBar = area.removeFromTop(40);
     skinButton.setBounds (topBar.removeFromRight(70).reduced(5));
     limiterButton.setBounds (topBar.removeFromRight(70).reduced(5));
+    presetPrevButton.setBounds (topBar.removeFromLeft(30).reduced(5));
+    presetLabel.setBounds (topBar.removeFromLeft(140).reduced(5));
+    presetNextButton.setBounds (topBar.removeFromLeft(30).reduced(5));
 
     // 2. On prend la zone des sliders (on commence donc sous la barre de 40px)
     auto sliderArea = area.removeFromTop(200); 
@@ -226,4 +269,8 @@ void BassmaniacsAudioProcessorEditor::openFileBrowser()
 
 void BassmaniacsAudioProcessorEditor::updateIRDisplay() {
     irNameLabel.setText(audioProcessor.getActiveIRName(), juce::dontSendNotification);
+}
+
+void BassmaniacsAudioProcessorEditor::updatePresetDisplay() {
+    presetLabel.setText(audioProcessor.getPresetName(audioProcessor.getCurrentPresetIndex()), juce::dontSendNotification);
 }

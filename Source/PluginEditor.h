@@ -22,6 +22,7 @@ public:
     void resized() override;
     void openFileBrowser();
     void updateIRDisplay();
+    void updatePresetDisplay();
 
 private:
     BassmaniacsAudioProcessor& audioProcessor;
@@ -30,7 +31,9 @@ private:
     juce::Slider gainSlider, bassSlider, midSlider, trebleSlider, irGainSlider, volSlider;
     juce::ToggleButton driveButton;
     juce::TextButton loadIRButton { "Load IR" }, nextIRButton { ">" }, prevIRButton { "<" }, skinButton { "STYLE" }, limiterButton { "LIMIT" };
+    juce::TextButton presetPrevButton { "<" }, presetNextButton { ">" };
     juce::Label irNameLabel;
+    juce::Label presetLabel;
 
     using Attachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     std::unique_ptr<Attachment> gainAtt, bassAtt, midAtt, trebleAtt, irGainAtt, volAtt;

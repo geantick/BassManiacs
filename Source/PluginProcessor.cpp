@@ -38,6 +38,51 @@ juce::AudioProcessorValueTreeState::ParameterLayout BassmaniacsAudioProcessor::c
     return { params.begin(), params.end() };
 }
 
+//==============================================================================
+const BassmaniacsAudioProcessor::Preset BassmaniacsAudioProcessor::presets[] =
+{
+    // nom            Gain  Bass   Mid   Treble Volume IR_Gain Drive
+    { "Clean DI",       2.0f, 0.55f, 0.50f, 0.50f, 0.5f, 0.0f, false },
+    { "Finger Classic", 3.0f, 0.65f, 0.50f, 0.45f, 0.5f, 0.0f, true  },
+    { "Pick Attack",    4.5f, 0.50f, 0.60f, 0.75f, 0.5f, 0.0f, true  },
+    { "Modern Drive",   7.0f, 0.60f, 0.45f, 0.60f, 0.5f, 3.0f, true  },
+    { "Sub Dub",        2.5f, 0.85f, 0.35f, 0.30f, 0.5f, 0.0f, true  },
+    { "Slap Scoop",     3.5f, 0.75f, 0.25f, 0.70f, 0.5f, 0.0f, true  },
+};
+
+int BassmaniacsAudioProcessor::getNumPresets() const
+{
+    return (int) (sizeof (presets) / sizeof (presets[0]));
+}
+
+juce::String BassmaniacsAudioProcessor::getPresetName (int index) const
+{
+    return (index >= 0 && index < getNumPresets()) ? juce::String (presets[index].name) : juce::String ("Custom");
+}
+
+void BassmaniacsAudioProcessor::applyPreset (int index)
+{
+    if (index < 0 || index >= getNumPresets())
+        return;
+
+    const auto& p = presets[index];
+    auto setParam = [this] (const char* id, float value)
+    {
+        if (auto* param = apvts.getParameter (id))
+            param->setValueNotifyingHost (param->convertTo0to1 (value));
+    };
+
+    setParam ("GAIN", p.gain);
+    setParam ("BASS", p.bass);
+    setParam ("MID", p.mid);
+    setParam ("TREBLE", p.treble);
+    setParam ("VOLUME", p.volume);
+    setParam ("IR_GAIN", p.irGain);
+    setParam ("DRIVE_ON", p.drive ? 1.0f : 0.0f);
+
+    currentPresetIndex = index;
+}
+
 void BassmaniacsAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     juce::dsp::ProcessSpec spec;
@@ -149,8 +194,17 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
             }
             else
             {
-                // Mode Clean : Simple limiteur transparent
-                data[s] = std::tanh(inputSignal * 0.5f);
+                // Mode Clean : linéaire sous le genou (0.8), soft-knee tanh
+                // au-dessus seulement. Même gain petits signaux qu'avant
+                // (inputSignal * 0.5), mais plus aucune coloration en dessous.
+                const float y = inputSignal * 0.5f;
+                const float knee = 0.8f;
+                if (y > knee)
+                    data[s] = knee + 0.2f * std::tanh ((y - knee) / 0.2f);
+                else if (y < -knee)
+                    data[s] = -knee + 0.2f * std::tanh ((y + knee) / 0.2f);
+                else
+                    data[s] = y;
             }
         }
     }
@@ -363,6 +417,7 @@ void BassmaniacsAudioProcessor::getStateInformation (juce::MemoryBlock& destData
     // Sauvegarde le chemin de l'IR pour la recharger à la réouverture du projet
     if (currentIRFile.existsAsFile())
         xml->setAttribute ("currentIRFile", currentIRFile.getFullPathName());
+    xml->setAttribute ("currentPreset", currentPresetIndex);
     copyXmlToBinary (*xml, destData);
 }
 
@@ -373,6 +428,10 @@ void BassmaniacsAudioProcessor::setStateInformation (const void* data, int sizeI
         if (xmlState->hasTagName (apvts.state.getType()))
         {
             apvts.replaceState (juce::ValueTree::fromXml (*xmlState));
+
+            // Métadonnée d'affichage uniquement : les paramètres restaurés
+            // ci-dessus font foi (on ne ré-applique pas le preset).
+            currentPresetIndex = xmlState->getIntAttribute ("currentPreset", -1);
 
             const juce::File restoredIR (xmlState->getStringAttribute ("currentIRFile"));
             if (restoredIR.existsAsFile())

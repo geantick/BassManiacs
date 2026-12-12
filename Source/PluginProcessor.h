@@ -9,6 +9,12 @@ public:
     
     void loadImpulseResponse(const juce::File& file);
 
+    // Presets d'usine (internes, l'API programs VST reste inchangée)
+    int getNumPresets() const;
+    juce::String getPresetName (int index) const;
+    int getCurrentPresetIndex() const { return currentPresetIndex; }
+    void applyPreset (int index);
+
     // Méthodes standards JUCE
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
@@ -72,6 +78,15 @@ void updateIRList(const juce::File& file);
     bool toneStackIsInitialised { false };
     double smoothedGain { -1.0 };
     double smoothedIrGain { -1.0 }; // linéaire, inclut la compensation JUCE x8
+
+    struct Preset
+    {
+        const char* name;
+        float gain, bass, mid, treble, volume, irGain;
+        bool drive;
+    };
+    static const Preset presets[];
+    int currentPresetIndex { -1 }; // -1 = réglages libres ("Custom")
 
     // Limiteur de sécurité post-IR/post-Volume : ligne à retard = lookahead.
     juce::AudioBuffer<float> limiterDelayBuffer;

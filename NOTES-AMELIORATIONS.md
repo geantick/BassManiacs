@@ -53,6 +53,9 @@ tronquées → `SIGBUS/BUS_ADRERR` dans le code du plugin.
 Protocole : **fermer REAPER avant de compiler/installer**, ou
 installer via un fichier temporaire + `mv` (renommage atomique,
 l'ancien inode reste intact pour le processus en cours).
+Commande de build sûre (copie auto désactivée via
+`JUCE_VST3DESTDIR=`, installation ensuite par `mv` temporaire) —
+validée le 12/12 avec REAPER ouvert, aucun crash.
 
 Le `.jucer` déclare encore un chemin de modules Linux obsolète
 (`../../juce`) alors que le Makefile utilise
@@ -89,9 +92,11 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
    recalculés uniquement si les valeurs lissées (~20 ms, anti-zipper)
    ont bougé au-delà de 1e-5, avec réinitialisation forcée au
    changement de sample rate.
-5. **Échelles de paramètres** : Gain linéaire 0–10, tone stack en
-   0–1 mappé sur ±12 dB, Volume par défaut 0,5 (divise le niveau
-   par 2). Passer en dB/log + unités affichées dans les knobs.
+5. ✅ **Affichage en dB (12/12)** : les textboxes des 6 knobs
+   affichent des dB (Gain = entrée saturation, Bass/Mid/Treble =
+   ±12 dB, Volume, IR LVL) avec conversion inverse pour la saisie
+   clavier. Les plages internes des paramètres sont volontairement
+   inchangées pour ne pas casser les sessions sauvegardées.
 6. **UI** : texte des sliders noir même en skin Luxury, bouton
    Drive invisible (`setAlpha(0)`) dont la zone de clic doit rester
    synchro avec le dessin custom dans `paint()`.
@@ -99,8 +104,9 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
    sélecteur accepte aussi `.aif` ; `currentIRName`/`irFiles` sont
    accédés depuis l'éditeur et le processeur sans protection
    pendant que l'audio tourne.
-8. **Mode Clean** : `tanh(x*0.5)` colore toujours le son ; un vrai
-   bypass ou un seuil serait plus transparent.
+8. ✅ **Mode Clean transparent (12/12)** : linéaire sous le genou
+   0,8 (−2 dBFS), soft-knee `tanh` seulement au-dessus (C¹ continu),
+   même gain petits signaux qu'avant. Sûr grâce au limiteur final.
 9. ✅ **Limiteur de sécurité post-IR (12/12)** : après le Volume,
    plafond −1 dBFS, lookahead ~2 ms (anneau de retard, latence
    déclarée), détection liée stéréo, release ~100 ms adaptée basse.
@@ -109,15 +115,18 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
    blocs 64→512 et divers offsets ; passthrough bit-exact quand
    aucun pic ne dépasse). Bouton **LIMIT** en haut de l'éditeur
    (défaut activé) pour comparer/bypass.
+10. ✅ **Presets d'usine (12/12)** : 6 presets internes (Clean DI,
+    Finger Classic, Pick Attack, Modern Drive, Sub Dub, Slap Scoop)
+    via `< nom >` en haut à gauche de l'éditeur ; l'index du preset
+    courant est sauvegardé en session (métadonnée d'affichage,
+    "Custom" par défaut). L'API programs VST n'est pas utilisée.
 
 ## Prochaine étape
 
 Tester dans REAPER (redémarrer REAPER pour recharger le binaire
-installé dans `~/.vst3/BassManiacs.vst3/`) : charger une IR depuis
-`/run/media/tom/COMMUN/IR/`, vérifier que le niveau ne chute plus,
-que l'IR persiste après fermeture/réouverture du projet, et que le
-limiteur (bouton LIMIT) ne se déclenche qu'occasionnellement
-(+18 dB de compensation IR peuvent faire dépasser −1 dBFS sur les
-transitoires selon l'IR).
-Sommet de la pile restante : échelles dB/presets (point 5),
-UI (point 6), navigation IR `.aif/.flac` (point 7).
+installé dans `~/.vst3/BassManiacs.vst3/`, l'installation atomique
+cf. ci-dessus ne crash pas le processus en cours mais ne recharge
+pas le nouveau code dans l'instance déjà ouverte) : presets,
+affichage dB des knobs, Clean DI transparent.
+Sommet de la pile restante : UI peau Luxury + bouton Drive
+(point 6), navigation IR `.aif/.flac` (point 7).

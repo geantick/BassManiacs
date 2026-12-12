@@ -144,6 +144,23 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     courant est sauvegardé en session (métadonnée d'affichage,
     "Custom" par défaut). L'API programs VST n'est pas utilisée.
 
+11. ✅ **Boutons accordés à la peau Luxury (12/12)** : les
+    `TextButton` gardaient le gris métallique par défaut (seul
+    `updateSkinColours()` traitait textboxes/labels). `CustomKnob`
+    (déjà le LookAndFeel des knobs) dessine maintenant aussi les
+    boutons : en Classic, délégation pure à `LookAndFeel_V4`
+    (rendu inchangé) ; en Luxury, dégradé sombre (61,51,37)→
+    (36,30,23) = le panneau du fond, liseré doré (168,137,74),
+    or vif (217,183,106) au survol/enfoncement/état ON, texte doré
+    (blanc quand le bouton basculant est actif). Les couleurs ON
+    DRIVE (orange) / LIMIT (sarcelle) servent de base au dégradé
+    quand ils sont actifs. Le flag se bascule dans
+    `updateSkinColours()` (+ `repaint()` des boutons), peau restaurée
+    comme le reste. Vérifié par harnais JUCE offscreen
+    (`createComponentSnapshot`, GUI initialisé sans fenêtre) :
+    captures Luxury/Classic relues visuellement, build Release OK
+    sans installation.
+
 ## Prochaine étape
 
 Tester dans REAPER (redémarrer REAPER pour recharger le binaire

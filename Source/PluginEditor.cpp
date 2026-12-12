@@ -34,6 +34,98 @@ void CustomKnob::drawRotarySlider (juce::Graphics& g, int x, int y, int width, i
 }
 
 //==============================================================================
+// DESSIN DES BOUTONS : Classic = V4 par défaut, Luxury = doré sur fond sombre
+// (palette de tools/make-background.py : panneau (36,30,23), liseré
+// (168,137,74), or vif (201,168,92)/(217,183,106) du logo)
+//==============================================================================
+void CustomKnob::drawButtonBackground (juce::Graphics& g, juce::Button& button,
+                                       const juce::Colour& backgroundColour,
+                                       bool shouldDrawButtonAsHighlighted,
+                                       bool shouldDrawButtonAsDown)
+{
+    if (! luxurySkin)
+    {
+        juce::LookAndFeel_V4::drawButtonBackground (g, button, backgroundColour,
+                                                    shouldDrawButtonAsHighlighted,
+                                                    shouldDrawButtonAsDown);
+        return;
+    }
+
+    auto bounds = button.getLocalBounds().toFloat().reduced (1.0f);
+    const auto cornerSize = 6.0f;
+    const bool isOn = button.getToggleState();
+
+    juce::Colour topColour, bottomColour;
+    if (isOn) // DRIVE/LIMIT actifs : on garde leur couleur ON, en dégradé sombre
+    {
+        topColour = backgroundColour.brighter (shouldDrawButtonAsHighlighted && ! shouldDrawButtonAsDown ? 0.15f : 0.05f);
+        bottomColour = backgroundColour.darker (shouldDrawButtonAsDown ? 0.15f : 0.35f);
+    }
+    else if (shouldDrawButtonAsDown)
+    {
+        topColour = juce::Colour (36, 30, 23);
+        bottomColour = juce::Colour (23, 19, 15);
+    }
+    else if (shouldDrawButtonAsHighlighted)
+    {
+        topColour = juce::Colour (84, 69, 50);
+        bottomColour = juce::Colour (52, 43, 31);
+    }
+    else
+    {
+        topColour = juce::Colour (61, 51, 37);
+        bottomColour = juce::Colour (36, 30, 23);
+    }
+
+    const auto alpha = button.isEnabled() ? 1.0f : 0.5f;
+    juce::ColourGradient gradient (topColour.withMultipliedAlpha (alpha),
+                                   bounds.getX(), bounds.getY(),
+                                   bottomColour.withMultipliedAlpha (alpha),
+                                   bounds.getX(), bounds.getBottom(), false);
+    g.setGradientFill (gradient);
+    g.fillRoundedRectangle (bounds, cornerSize);
+
+    const auto borderColour = (isOn || shouldDrawButtonAsHighlighted || shouldDrawButtonAsDown)
+                                  ? juce::Colour (217, 183, 106)
+                                  : juce::Colour (168, 137, 74).withAlpha (0.9f);
+    g.setColour (borderColour.withMultipliedAlpha (alpha));
+    g.drawRoundedRectangle (bounds, cornerSize, 1.5f);
+}
+
+void CustomKnob::drawButtonText (juce::Graphics& g, juce::TextButton& button,
+                                 bool shouldDrawButtonAsHighlighted,
+                                 bool shouldDrawButtonAsDown)
+{
+    if (! luxurySkin)
+    {
+        juce::LookAndFeel_V4::drawButtonText (g, button, shouldDrawButtonAsHighlighted,
+                                              shouldDrawButtonAsDown);
+        return;
+    }
+
+    g.setFont (getTextButtonFont (button, button.getHeight()));
+
+    auto textColour = button.getToggleState() ? juce::Colours::white
+                                              : juce::Colour (217, 183, 106);
+    if (shouldDrawButtonAsDown)
+        textColour = textColour.brighter (0.15f);
+    g.setColour (textColour.withMultipliedAlpha (button.isEnabled() ? 1.0f : 0.5f));
+
+    const int yIndent = juce::jmin (4, button.proportionOfHeight (0.3f));
+    const int cornerSize = juce::jmin (button.getHeight(), button.getWidth()) / 2;
+    const int fontHeight = juce::roundToInt (getTextButtonFont (button, button.getHeight()).getHeight() * 0.6f);
+    const int leftIndent = juce::jmin (fontHeight, 2 + cornerSize / 2);
+    const int rightIndent = leftIndent;
+    const int textWidth = button.getWidth() - leftIndent - rightIndent;
+
+    if (textWidth > 0)
+        g.drawFittedText (button.getButtonText(),
+                          leftIndent, yIndent + (shouldDrawButtonAsDown ? 1 : 0),
+                          textWidth, button.getHeight() - yIndent * 2,
+                          juce::Justification::centred, 2);
+}
+
+//==============================================================================
 BassmaniacsAudioProcessorEditor::BassmaniacsAudioProcessorEditor (BassmaniacsAudioProcessor& p)
     : AudioProcessorEditor (&p), audioProcessor (p)
 {
@@ -146,7 +238,13 @@ skinButton.onClick = [this] {
         updatePresetDisplay();
     };
 
-    updateSkinColours(); // applique la peau restaurée (textboxes + labels)
+    // Même LookAndFeel que les knobs pour les boutons (doré en Luxury)
+    juce::TextButton* allButtons[] = { &driveButton, &loadIRButton, &nextIRButton, &prevIRButton,
+                                       &skinButton, &limiterButton, &presetPrevButton, &presetNextButton };
+    for (auto* b : allButtons)
+        b->setLookAndFeel (&customKnobLookAndFeel);
+
+    updateSkinColours(); // applique la peau restaurée (textboxes + labels + boutons)
     repaint();
 
     setSize (600, 350);
@@ -160,6 +258,11 @@ BassmaniacsAudioProcessorEditor::~BassmaniacsAudioProcessorEditor()
     trebleSlider.setLookAndFeel(nullptr);
     irGainSlider.setLookAndFeel(nullptr);
     volSlider.setLookAndFeel(nullptr);
+
+    juce::TextButton* allButtons[] = { &driveButton, &loadIRButton, &nextIRButton, &prevIRButton,
+                                       &skinButton, &limiterButton, &presetPrevButton, &presetNextButton };
+    for (auto* b : allButtons)
+        b->setLookAndFeel (nullptr);
 }
 
 //==============================================================================
@@ -271,7 +374,15 @@ void BassmaniacsAudioProcessorEditor::updatePresetDisplay() {
 
 // Textes des textboxes et labels : noir sur Classic, blanc sur Luxury
 // (avec fond semi-transparent pour rester lisible sur l'image).
+// Boutons : le flag du LookAndFeel bascule entre V4 (Classic) et doré (Luxury).
 void BassmaniacsAudioProcessorEditor::updateSkinColours() {
+    customKnobLookAndFeel.setLuxurySkin (useLuxurySkin);
+
+    juce::TextButton* allButtons[] = { &driveButton, &loadIRButton, &nextIRButton, &prevIRButton,
+                                       &skinButton, &limiterButton, &presetPrevButton, &presetNextButton };
+    for (auto* b : allButtons)
+        b->repaint();
+
     const auto textColour = useLuxurySkin ? juce::Colours::white : juce::Colours::black;
     const auto backColour = useLuxurySkin ? juce::Colours::black.withAlpha (0.4f) : juce::Colours::transparentBlack;
 

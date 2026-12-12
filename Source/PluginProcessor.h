@@ -19,6 +19,9 @@ public:
     int getCurrentPresetIndex() const { return currentPresetIndex; }
     void applyPreset (int index);
 
+    // Pic d'entrée depuis le dernier relevé (LED clip de l'éditeur, thread-safe)
+    float takeInputPeak() { return inputPeak.exchange (0.0f); }
+
     // Méthodes standards JUCE
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
@@ -71,13 +74,26 @@ void updateIRList(const juce::File& file);
     using FilterType = juce::dsp::IIR::Filter<float>;
     using StereoFilter = juce::dsp::ProcessorDuplicator<FilterType, juce::dsp::IIR::Coefficients<float>>;
 
-    // La chaîne utilise maintenant des filtres stéréo
-    juce::dsp::ProcessorChain<StereoFilter, StereoFilter, StereoFilter> toneStackChain;
+    // La chaîne utilise maintenant des filtres stéréo.
+    // Tone stack : Bass, Mid, Treble, Ultra Lo (pic), Ultra Hi (shelf), Presence (pic)
+    juce::dsp::ProcessorChain<StereoFilter, StereoFilter, StereoFilter,
+                              StereoFilter, StereoFilter, StereoFilter> toneStackChain;
+
+    // Cab de secours quand aucune IR n'est chargée (HP + creux bas-mid + rolloff aigu)
+    juce::dsp::ProcessorChain<StereoFilter, StereoFilter, StereoFilter> cabFallbackChain;
+    std::atomic<float> inputPeak { 0.0f };
 
     // Lissage des paramètres audio (anti-zipper) et cache des derniers
     // coefficients appliqués : évite de recalculer les IIR à chaque bloc.
     float smoothedBass { 0.5f }, smoothedMid { 0.5f }, smoothedTreble { 0.5f };
     float lastAppliedBass { -1.0f }, lastAppliedMid { -1.0f }, lastAppliedTreble { -1.0f };
+    // Fondu des switches (0..1) et cache associé, comme les knobs de tone
+    float smoothedUltraLo { 0.0f }, smoothedUltraHi { 0.0f }, smoothedPresence { 0.0f };
+    float smoothedBright { 0.0f }; // bright cap Bassman : dépend du niveau de Gain
+    float lastAppliedUltraLo { -1.0f }, lastAppliedUltraHi { -1.0f };
+    float lastAppliedPresence { -1.0f }, lastAppliedBright { -1.0f };
+    bool lastAppliedAmpBassman { false };
+    int lastAppliedMidFreq { -1 };
     double lastToneStackSampleRate { 0.0 };
     bool toneStackIsInitialised { false };
     double smoothedGain { -1.0 };
@@ -88,6 +104,9 @@ void updateIRList(const juce::File& file);
         const char* name;
         float gain, bass, mid, treble, volume, irGain;
         bool drive;
+        bool ampBassman;   // false = SVT, true = Bassman
+        int midFreq;       // index du sélecteur SVT (0..4)
+        bool ultraLo, ultraHi, presenceOn, brightOn, inputPad;
     };
     static const Preset presets[];
     int currentPresetIndex { -1 }; // -1 = réglages libres ("Custom")

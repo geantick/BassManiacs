@@ -27,7 +27,8 @@ private:
 };
 
 // --- La classe de votre interface ---
-class BassmaniacsAudioProcessorEditor : public juce::AudioProcessorEditor
+class BassmaniacsAudioProcessorEditor : public juce::AudioProcessorEditor,
+                                          public juce::Timer
 {
 public:
     BassmaniacsAudioProcessorEditor (BassmaniacsAudioProcessor&);
@@ -35,10 +36,14 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void timerCallback() override;
     void openFileBrowser();
     void updateIRDisplay();
     void updatePresetDisplay();
     void updateSkinColours();
+    void updateModeButtons();     // active/désactive les options SVT vs Bassman
+    void updateAmpButtonText();   // "AMP: SVT" / "AMP: BASSMAN"
+    void updateMidFreqButtonText();
 
 private:
     BassmaniacsAudioProcessor& audioProcessor;
@@ -48,6 +53,14 @@ private:
     juce::TextButton driveButton { "DRIVE" };
     juce::TextButton loadIRButton { "Load IR" }, nextIRButton { ">" }, prevIRButton { "<" }, skinButton { "STYLE" }, limiterButton { "LIMIT" };
     juce::TextButton presetPrevButton { "<" }, presetNextButton { ">" };
+
+    // Modèles d'ampli (Tier 1) : AMP cyclique, sélecteur médiums SVT, toggles
+    juce::TextButton ampButton { "AMP: SVT" };
+    juce::TextButton midFreqButton { "MID 800 Hz" };
+    juce::TextButton ultraLoButton { "ULTRA LO" }, ultraHiButton { "ULTRA HI" };
+    juce::TextButton presenceButton { "PRESENCE" }, brightButton { "BRIGHT" };
+    juce::TextButton padButton { "PAD -15" };
+
     juce::Label irNameLabel;
     juce::Label presetLabel;
 
@@ -55,11 +68,22 @@ private:
     std::unique_ptr<Attachment> gainAtt, bassAtt, midAtt, trebleAtt, irGainAtt, volAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> driveAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> limiterAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> ampAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> ultraLoAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> ultraHiAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> presenceAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> brightAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> padAttachment;
     
     std::unique_ptr<juce::FileChooser> fileChooser;
     
     bool useLuxurySkin = false;
     juce::Image luxuryBackground;
+
+    // LED clip d'entrée (pilotée par le timer, pic relevé côté processeur)
+    bool clipLedOn { false };
+    int clipHoldTicks { 0 };
+    bool lastAmpBassman { false };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BassmaniacsAudioProcessorEditor)
 };

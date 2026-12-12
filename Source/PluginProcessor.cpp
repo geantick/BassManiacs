@@ -20,6 +20,12 @@ BassmaniacsAudioProcessor::BassmaniacsAudioProcessor()
     *toneStackChain.get<0>().state = *initialCoeffs;
     *toneStackChain.get<1>().state = *initialCoeffs;
     *toneStackChain.get<2>().state = *initialCoeffs;
+    *toneStackChain.get<3>().state = *initialCoeffs;
+    *toneStackChain.get<4>().state = *initialCoeffs;
+    *toneStackChain.get<5>().state = *initialCoeffs;
+    *cabFallbackChain.get<0>().state = *initialCoeffs;
+    *cabFallbackChain.get<1>().state = *initialCoeffs;
+    *cabFallbackChain.get<2>().state = *initialCoeffs;
 
 }
 
@@ -55,19 +61,34 @@ juce::AudioProcessorValueTreeState::ParameterLayout BassmaniacsAudioProcessor::c
         Attr().withStringFromValueFunction (irText).withValueFromStringFunction (irFromText)));
     params.push_back(std::make_unique<juce::AudioParameterBool>("DRIVE_ON", "Drive Mode", true));
     params.push_back(std::make_unique<juce::AudioParameterBool>("LIMITER_ON", "Limiter", true));
+
+    // Modèles d'ampli et options Tier 1 (12/12) : défauts neutres/SVT,
+    // les anciennes sessions restent valides (APVTS mappe par identifiant).
+    params.push_back(std::make_unique<juce::AudioParameterBool>("AMP_BASSMAN", "Amp Model", false)); // false=SVT, true=Bassman
+    params.push_back(std::make_unique<juce::AudioParameterChoice>("MID_FREQ", "Mid Frequency",
+        juce::StringArray { "220 Hz", "450 Hz", "800 Hz", "1.6 kHz", "3 kHz" }, 2)); // défaut 800 Hz, proche de l'ancien 600 Hz
+    params.push_back(std::make_unique<juce::AudioParameterBool>("ULTRA_LO", "Ultra Lo", false));
+    params.push_back(std::make_unique<juce::AudioParameterBool>("ULTRA_HI", "Ultra Hi", false));
+    params.push_back(std::make_unique<juce::AudioParameterBool>("PRESENCE_ON", "Presence", false));
+    params.push_back(std::make_unique<juce::AudioParameterBool>("BRIGHT_ON", "Bright", false));
+    params.push_back(std::make_unique<juce::AudioParameterBool>("INPUT_PAD", "Input Pad -15 dB", false));
     return { params.begin(), params.end() };
 }
 
 //==============================================================================
 const BassmaniacsAudioProcessor::Preset BassmaniacsAudioProcessor::presets[] =
 {
-    // nom            Gain  Bass   Mid   Treble Volume IR_Gain Drive
-    { "Clean DI",       2.0f, 0.55f, 0.50f, 0.50f, 0.5f, 0.0f, false },
-    { "Finger Classic", 3.0f, 0.65f, 0.50f, 0.45f, 0.5f, 0.0f, true  },
-    { "Pick Attack",    4.5f, 0.50f, 0.60f, 0.75f, 0.5f, 0.0f, true  },
-    { "Modern Drive",   7.0f, 0.60f, 0.45f, 0.60f, 0.5f, 3.0f, true  },
-    { "Sub Dub",        2.5f, 0.85f, 0.35f, 0.30f, 0.5f, 0.0f, true  },
-    { "Slap Scoop",     3.5f, 0.75f, 0.25f, 0.70f, 0.5f, 0.0f, true  },
+    // nom            Gain  Bass   Mid   Treble Volume IR_Gain Drive  Bassman MidFq UltraLo UltraHi Pres  Bright Pad
+    { "Clean DI",       2.0f, 0.55f, 0.50f, 0.50f, 0.5f, 0.0f, false, false, 2, false, false, false, false, false },
+    { "Finger Classic", 3.0f, 0.65f, 0.50f, 0.45f, 0.5f, 0.0f, true,  false, 2, false, false, false, false, false },
+    { "Pick Attack",    4.5f, 0.50f, 0.60f, 0.75f, 0.5f, 0.0f, true,  false, 3, false, true,  false, false, false },
+    { "Modern Drive",   7.0f, 0.60f, 0.45f, 0.60f, 0.5f, 3.0f, true,  false, 2, false, true,  false, false, false },
+    { "Sub Dub",        2.5f, 0.85f, 0.35f, 0.30f, 0.5f, 0.0f, true,  false, 0, true,  false, false, false, false },
+    { "Slap Scoop",     3.5f, 0.75f, 0.25f, 0.70f, 0.5f, 0.0f, true,  false, 1, false, true,  false, false, false },
+    { "SVT Growl",      6.5f, 0.55f, 0.62f, 0.55f, 0.5f, 0.0f, true,  false, 1, false, true,  false, false, false },
+    { "SVT Sub",        3.0f, 0.80f, 0.40f, 0.35f, 0.5f, 0.0f, false, false, 0, true,  false, false, false, false },
+    { "Bassman Tweed",  4.5f, 0.60f, 0.55f, 0.60f, 0.5f, 0.0f, true,  true,  2, false, false, true,  true,  false },
+    { "Bassman Bright", 2.5f, 0.50f, 0.50f, 0.70f, 0.5f, 0.0f, false, true,  2, false, false, true,  true,  false },
 };
 
 int BassmaniacsAudioProcessor::getNumPresets() const
@@ -99,6 +120,13 @@ void BassmaniacsAudioProcessor::applyPreset (int index)
     setParam ("VOLUME", p.volume);
     setParam ("IR_GAIN", p.irGain);
     setParam ("DRIVE_ON", p.drive ? 1.0f : 0.0f);
+    setParam ("AMP_BASSMAN", p.ampBassman ? 1.0f : 0.0f);
+    setParam ("MID_FREQ", (float) p.midFreq); // choice : valeur brute = index (le lambda convertit en 0..1)
+    setParam ("ULTRA_LO", p.ultraLo ? 1.0f : 0.0f);
+    setParam ("ULTRA_HI", p.ultraHi ? 1.0f : 0.0f);
+    setParam ("PRESENCE_ON", p.presenceOn ? 1.0f : 0.0f);
+    setParam ("BRIGHT_ON", p.brightOn ? 1.0f : 0.0f);
+    setParam ("INPUT_PAD", p.inputPad ? 1.0f : 0.0f);
 
     currentPresetIndex = index;
 }
@@ -129,7 +157,17 @@ void BassmaniacsAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
     toneStackChain.reset();
     toneStackChain.prepare(spec);
 
-    updateToneStack(); 
+    // Cab de secours (aucune IR chargée) : coefficients fixes selon le SR
+    cabFallbackChain.reset();
+    cabFallbackChain.prepare(spec);
+    if (auto hp = juce::dsp::IIR::Coefficients<float>::makeHighPass (sampleRate, 70.0f, 0.707f))
+        *cabFallbackChain.get<0>().state = *hp;
+    if (auto dip = juce::dsp::IIR::Coefficients<float>::makePeakFilter (sampleRate, 400.0f, 0.8f, juce::Decibels::decibelsToGain (-6.0f)))
+        *cabFallbackChain.get<1>().state = *dip;
+    if (auto roll = juce::dsp::IIR::Coefficients<float>::makeHighShelf (sampleRate, 6500.0f, 0.7f, juce::Decibels::decibelsToGain (-6.0f)))
+        *cabFallbackChain.get<2>().state = *roll;
+
+    updateToneStack();
 }
 
 void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
@@ -159,10 +197,24 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         }
     }
 
+    // Pic d'entrée pour la LED clip de l'éditeur (avant tout traitement)
+    {
+        float peak = 0.0f;
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+        {
+            const auto* data = buffer.getReadPointer (ch);
+            for (int s = 0; s < numSamples; ++s)
+                peak = juce::jmax (peak, std::abs (data[s]));
+        }
+        inputPeak.store (peak, std::memory_order_relaxed);
+    }
+
     updateToneStack();
 
     // 2. RÉCUPÉRATION UNIQUE DES PARAMÈTRES (Pas de redéfinition ici)
-    const float gainRaw = apvts.getRawParameterValue("GAIN")->load();
+    const bool ampBassman = apvts.getRawParameterValue("AMP_BASSMAN")->load() > 0.5f;
+    const bool inputPad = apvts.getRawParameterValue("INPUT_PAD")->load() > 0.5f;
+    const float gainRaw = apvts.getRawParameterValue("GAIN")->load() * (inputPad ? 0.17782794f : 1.0f); // -15 dB (SVT)
     const float volRaw = apvts.getRawParameterValue("VOLUME")->load();
     const float irGainDb = apvts.getRawParameterValue("IR_GAIN")->load();
     const bool driveOn = apvts.getRawParameterValue("DRIVE_ON")->load() > 0.5f;
@@ -204,9 +256,17 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
             // On utilise un multiplicateur de 1.5f pour bien entendre la saturation
             float inputSignal = data[s] * gainFactor;
 
-            if (driveOn)
+            if (driveOn && ampBassman)
             {
-                // Saturation typée "Drive" (Asymétrique pour plus de grain)
+                // Bassman simplifié : asymétrie douce, saturation plus molle
+                if (inputSignal > 0.0f)
+                    data[s] = std::tanh(inputSignal * 0.8f) * 1.15f;
+                else
+                    data[s] = std::tanh(inputSignal * 0.68f) * 1.15f;
+            }
+            else if (driveOn)
+            {
+                // Saturation typée "Drive" SVT (Asymétrique pour plus de grain)
                 if (inputSignal > 0.0f)
                     data[s] = std::tanh(inputSignal);
                 else
@@ -241,6 +301,11 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         cabinetSim.process(context);
         buffer.applyGain(static_cast<float>(smoothedIrGain));
     }
+    else
+    {
+        // Aucune IR : cab de secours plutôt que le préampli sec en direct
+        cabFallbackChain.process(context);
+    }
 
     // 5. VOLUME FINAL
     buffer.applyGain(volRaw);
@@ -268,14 +333,28 @@ void BassmaniacsAudioProcessor::updateToneStack()
     const float mVal = apvts.getRawParameterValue("MID")->load();
     const float tVal = apvts.getRawParameterValue("TREBLE")->load();
 
+    // Modèle d'ampli et switches : Ultra Lo/Hi réservés à la SVT,
+    // Presence/Bright au Bassman (bright cap : effet maximal à bas Gain).
+    const bool ampBassman = apvts.getRawParameterValue("AMP_BASSMAN")->load() > 0.5f;
+    const int midFreqIdx = juce::jlimit (0, 4, juce::roundToInt (apvts.getRawParameterValue("MID_FREQ")->load()));
+    const float ultraLoTarget = (! ampBassman && apvts.getRawParameterValue("ULTRA_LO")->load() > 0.5f) ? 1.0f : 0.0f;
+    const float ultraHiTarget = (! ampBassman && apvts.getRawParameterValue("ULTRA_HI")->load() > 0.5f) ? 1.0f : 0.0f;
+    const float presenceTarget = (ampBassman && apvts.getRawParameterValue("PRESENCE_ON")->load() > 0.5f) ? 1.0f : 0.0f;
+    const float brightTarget = (ampBassman && apvts.getRawParameterValue("BRIGHT_ON")->load() > 0.5f && smoothedGain >= 0.0)
+                                   ? juce::jlimit (0.0f, 1.0f, (7.0f - (float) smoothedGain) / 5.0f) : 0.0f;
+
     // Lissage sur ~20 ms : évite les clics quand les coefficients
     // changent brutalement d'un bloc à l'autre.
     if (! toneStackIsInitialised || sRate != lastToneStackSampleRate)
     {
         smoothedBass = bVal; smoothedMid = mVal; smoothedTreble = tVal;
+        smoothedUltraLo = ultraLoTarget; smoothedUltraHi = ultraHiTarget;
+        smoothedPresence = presenceTarget; smoothedBright = brightTarget;
         toneStackIsInitialised = true;
         lastToneStackSampleRate = sRate;
         lastAppliedBass = lastAppliedMid = lastAppliedTreble = -1.0f; // forcer le recalcul
+        lastAppliedUltraLo = lastAppliedUltraHi = lastAppliedPresence = lastAppliedBright = -1.0f;
+        lastAppliedMidFreq = -1;
     }
     else
     {
@@ -283,30 +362,60 @@ void BassmaniacsAudioProcessor::updateToneStack()
         smoothedBass   += (bVal - smoothedBass)   * alpha;
         smoothedMid    += (mVal - smoothedMid)    * alpha;
         smoothedTreble += (tVal - smoothedTreble) * alpha;
+        smoothedUltraLo   += (ultraLoTarget - smoothedUltraLo)     * alpha;
+        smoothedUltraHi   += (ultraHiTarget - smoothedUltraHi)     * alpha;
+        smoothedPresence  += (presenceTarget - smoothedPresence)   * alpha;
+        smoothedBright    += (brightTarget - smoothedBright)       * alpha;
     }
 
     // Rien n'a bougé depuis les derniers coefficients appliqués : on saute
     // le recalcul IIR (c'était le cas à chaque bloc jusqu'ici).
     if (std::abs (smoothedBass - lastAppliedBass) < 1.0e-5f
         && std::abs (smoothedMid - lastAppliedMid) < 1.0e-5f
-        && std::abs (smoothedTreble - lastAppliedTreble) < 1.0e-5f)
+        && std::abs (smoothedTreble - lastAppliedTreble) < 1.0e-5f
+        && std::abs (smoothedUltraLo - lastAppliedUltraLo) < 1.0e-5f
+        && std::abs (smoothedUltraHi - lastAppliedUltraHi) < 1.0e-5f
+        && std::abs (smoothedPresence - lastAppliedPresence) < 1.0e-5f
+        && std::abs (smoothedBright - lastAppliedBright) < 1.0e-5f
+        && ampBassman == lastAppliedAmpBassman
+        && midFreqIdx == lastAppliedMidFreq)
         return;
 
-    // Calcul des coefficients (Shelf pour Bass/Treble, Peak pour Mid)
-    auto low = juce::dsp::IIR::Coefficients<float>::makeLowShelf(sRate, 180.0f, 0.7f, juce::Decibels::decibelsToGain(smoothedBass * 24.0f - 12.0f));
-    auto mid = juce::dsp::IIR::Coefficients<float>::makePeakFilter(sRate, 600.0f, 0.5f, juce::Decibels::decibelsToGain(smoothedMid * 24.0f - 12.0f));
-    auto high = juce::dsp::IIR::Coefficients<float>::makeHighShelf(sRate, 3500.0f, 0.7f, juce::Decibels::decibelsToGain(smoothedTreble * 24.0f - 12.0f));
+    // Voicing par modèle (simplifié) :
+    // SVT    : Bass @55 Hz (40 Hz au manuel), Mid au sélecteur 220..3k, Treble @4k
+    // Bassman: Bass @120 Hz, Mid @500 Hz, Treble @3k (+ bright cap sur le shelf)
+    static const float svtMidFreqs[5] = { 220.0f, 450.0f, 800.0f, 1600.0f, 3000.0f };
+    const float bassFreq = ampBassman ? 120.0f : 55.0f;
+    const float midFreq = ampBassman ? 500.0f : svtMidFreqs[midFreqIdx];
+    const float trebleFreq = ampBassman ? 3000.0f : 4000.0f;
+    const float trebleDb = smoothedTreble * 24.0f - 12.0f + 6.0f * smoothedBright;
 
-    if (low && mid && high)
+    auto low = juce::dsp::IIR::Coefficients<float>::makeLowShelf(sRate, bassFreq, 0.7f, juce::Decibels::decibelsToGain(smoothedBass * 24.0f - 12.0f));
+    auto mid = juce::dsp::IIR::Coefficients<float>::makePeakFilter(sRate, midFreq, ampBassman ? 0.6f : 0.5f, juce::Decibels::decibelsToGain(smoothedMid * 24.0f - 12.0f));
+    auto high = juce::dsp::IIR::Coefficients<float>::makeHighShelf(sRate, trebleFreq, 0.7f, juce::Decibels::decibelsToGain(trebleDb));
+    auto ultraLo = juce::dsp::IIR::Coefficients<float>::makePeakFilter(sRate, 500.0f, 0.6f, juce::Decibels::decibelsToGain(-9.0f * smoothedUltraLo));
+    auto ultraHi = juce::dsp::IIR::Coefficients<float>::makeHighShelf(sRate, 8000.0f, 0.7f, juce::Decibels::decibelsToGain(9.0f * smoothedUltraHi));
+    auto presence = juce::dsp::IIR::Coefficients<float>::makePeakFilter(sRate, 4500.0f, 0.8f, juce::Decibels::decibelsToGain(6.0f * smoothedPresence));
+
+    if (low && mid && high && ultraLo && ultraHi && presence)
     {
         // Copie des valeurs dans les états du duplicateur
         *toneStackChain.get<0>().state = *low;
         *toneStackChain.get<1>().state = *mid;
         *toneStackChain.get<2>().state = *high;
+        *toneStackChain.get<3>().state = *ultraLo;
+        *toneStackChain.get<4>().state = *ultraHi;
+        *toneStackChain.get<5>().state = *presence;
 
         lastAppliedBass = smoothedBass;
         lastAppliedMid = smoothedMid;
         lastAppliedTreble = smoothedTreble;
+        lastAppliedUltraLo = smoothedUltraLo;
+        lastAppliedUltraHi = smoothedUltraHi;
+        lastAppliedPresence = smoothedPresence;
+        lastAppliedBright = smoothedBright;
+        lastAppliedAmpBassman = ampBassman;
+        lastAppliedMidFreq = midFreqIdx;
     }
 }
 

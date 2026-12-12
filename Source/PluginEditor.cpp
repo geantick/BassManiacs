@@ -181,6 +181,35 @@ skinButton.onClick = [this] {
     driveAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "DRIVE_ON", driveButton);
     limiterAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "LIMITER_ON", limiterButton);
 
+    // MODÈLES D'AMPLI (Tier 1) : AMP SVT/Bassman, sélecteur médiums, switches
+    addAndMakeVisible (ampButton);
+    ampButton.setClickingTogglesState (true);
+    ampButton.onClick = [this] { updateAmpButtonText(); updateModeButtons(); };
+
+    addAndMakeVisible (midFreqButton);
+    midFreqButton.onClick = [this]
+    {
+        if (auto* param = audioProcessor.apvts.getParameter ("MID_FREQ"))
+        {
+            const int current = juce::jlimit (0, 4, juce::roundToInt (audioProcessor.apvts.getRawParameterValue ("MID_FREQ")->load()));
+            param->setValueNotifyingHost (param->convertTo0to1 ((float) ((current + 1) % 5)));
+            updateMidFreqButtonText();
+        }
+    };
+
+    addAndMakeVisible (ultraLoButton);  ultraLoButton.setClickingTogglesState (true);
+    addAndMakeVisible (ultraHiButton);  ultraHiButton.setClickingTogglesState (true);
+    addAndMakeVisible (presenceButton); presenceButton.setClickingTogglesState (true);
+    addAndMakeVisible (brightButton);   brightButton.setClickingTogglesState (true);
+    addAndMakeVisible (padButton);      padButton.setClickingTogglesState (true);
+
+    ampAttachment       = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "AMP_BASSMAN", ampButton);
+    ultraLoAttachment   = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "ULTRA_LO", ultraLoButton);
+    ultraHiAttachment   = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "ULTRA_HI", ultraHiButton);
+    presenceAttachment  = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "PRESENCE_ON", presenceButton);
+    brightAttachment    = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "BRIGHT_ON", brightButton);
+    padAttachment       = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "INPUT_PAD", padButton);
+
     // Affichage des valeurs en dB dans les textboxes. IMPORTANT : ces
     // assignations doivent suivre la création des SliderAttachment,
     // dont le constructeur écrase textFromValueFunction/valueFromTextFunction
@@ -240,18 +269,25 @@ skinButton.onClick = [this] {
 
     // Même LookAndFeel que les knobs pour les boutons (doré en Luxury)
     juce::TextButton* allButtons[] = { &driveButton, &loadIRButton, &nextIRButton, &prevIRButton,
-                                       &skinButton, &limiterButton, &presetPrevButton, &presetNextButton };
+                                       &skinButton, &limiterButton, &presetPrevButton, &presetNextButton,
+                                       &ampButton, &midFreqButton, &ultraLoButton, &ultraHiButton,
+                                       &presenceButton, &brightButton, &padButton };
     for (auto* b : allButtons)
         b->setLookAndFeel (&customKnobLookAndFeel);
 
     updateSkinColours(); // applique la peau restaurée (textboxes + labels + boutons)
+    updateAmpButtonText();
+    updateMidFreqButtonText();
+    updateModeButtons();
+    startTimerHz (20); // LED clip + synchro des libellés AMP/MID (automation hôte)
     repaint();
 
     setSize (600, 350);
 }
 
-BassmaniacsAudioProcessorEditor::~BassmaniacsAudioProcessorEditor() 
+BassmaniacsAudioProcessorEditor::~BassmaniacsAudioProcessorEditor()
 {
+    stopTimer();
     gainSlider.setLookAndFeel(nullptr);
     bassSlider.setLookAndFeel(nullptr);
     midSlider.setLookAndFeel(nullptr);
@@ -260,7 +296,9 @@ BassmaniacsAudioProcessorEditor::~BassmaniacsAudioProcessorEditor()
     volSlider.setLookAndFeel(nullptr);
 
     juce::TextButton* allButtons[] = { &driveButton, &loadIRButton, &nextIRButton, &prevIRButton,
-                                       &skinButton, &limiterButton, &presetPrevButton, &presetNextButton };
+                                       &skinButton, &limiterButton, &presetPrevButton, &presetNextButton,
+                                       &ampButton, &midFreqButton, &ultraLoButton, &ultraHiButton,
+                                       &presenceButton, &brightButton, &padButton };
     for (auto* b : allButtons)
         b->setLookAndFeel (nullptr);
 }
@@ -311,6 +349,15 @@ void BassmaniacsAudioProcessorEditor::paint (juce::Graphics& g)
     g.setColour (useLuxurySkin ? juce::Colours::white : juce::Colours::black);
     g.setFont (juce::FontOptions(16.0f).withStyle("Bold"));
     g.drawText ("SATURATION", centerX - 100, satY - 15, 140, 30, juce::Justification::centred);
+
+    // LED clip d'entrée (sous le bouton MID, au-dessus de la rangée IR)
+    g.setColour (clipLedOn ? juce::Colours::red
+                           : (useLuxurySkin ? juce::Colours::white.withAlpha (0.35f)
+                                            : juce::Colours::black.withAlpha (0.3f)));
+    g.fillEllipse (452.0f, 292.0f, 10.0f, 10.0f);
+    g.setColour (useLuxurySkin ? juce::Colours::white : juce::Colours::black);
+    g.setFont (juce::FontOptions(11.0f).withStyle("Bold"));
+    g.drawText ("CLIP IN", 466, 289, 70, 16, juce::Justification::centredLeft);
 }
 
 void BassmaniacsAudioProcessorEditor::resized() 
@@ -340,6 +387,15 @@ void BassmaniacsAudioProcessorEditor::resized()
     int centerX = getWidth() / 2;
     driveButton.setBounds(centerX + 55, 231, 80, 28);
     
+    // Modèles d'ampli : toggles à gauche, AMP/sélecteur médiums à droite
+    ultraLoButton.setBounds(14, 231, 78, 28);
+    ultraHiButton.setBounds(98, 231, 78, 28);
+    padButton.setBounds(14, 263, 78, 24);
+    brightButton.setBounds(98, 263, 78, 24);
+    presenceButton.setBounds(98, 289, 78, 20); // décale a droite : degage le losange du fond en bas a gauche
+    ampButton.setBounds(450, 231, 136, 28);
+    midFreqButton.setBounds(450, 263, 136, 24);
+
     loadIRButton.setBounds(centerX - 80, 275, 160, 30);
     prevIRButton.setBounds(centerX - 185, 310, 40, 30);
     nextIRButton.setBounds(centerX + 145, 310, 40, 30);
@@ -379,7 +435,9 @@ void BassmaniacsAudioProcessorEditor::updateSkinColours() {
     customKnobLookAndFeel.setLuxurySkin (useLuxurySkin);
 
     juce::TextButton* allButtons[] = { &driveButton, &loadIRButton, &nextIRButton, &prevIRButton,
-                                       &skinButton, &limiterButton, &presetPrevButton, &presetNextButton };
+                                       &skinButton, &limiterButton, &presetPrevButton, &presetNextButton,
+                                       &ampButton, &midFreqButton, &ultraLoButton, &ultraHiButton,
+                                       &presenceButton, &brightButton, &padButton };
     for (auto* b : allButtons)
         b->repaint();
 
@@ -396,4 +454,62 @@ void BassmaniacsAudioProcessorEditor::updateSkinColours() {
 
     irNameLabel.setColour (juce::Label::textColourId, textColour);
     presetLabel.setColour (juce::Label::textColourId, textColour);
+}
+
+//==============================================================================
+// Modèles d'ampli : libellés et activation selon AMP_BASSMAN
+// (Ultra Lo/Hi + sélecteur médiums = SVT, Presence/Bright = Bassman, Pad = les deux)
+void BassmaniacsAudioProcessorEditor::updateAmpButtonText()
+{
+    const bool bassman = audioProcessor.apvts.getRawParameterValue ("AMP_BASSMAN")->load() > 0.5f;
+    const juce::String text = bassman ? "AMP: BASSMAN" : "AMP: SVT";
+    if (ampButton.getButtonText() != text)
+        ampButton.setButtonText (text);
+}
+
+void BassmaniacsAudioProcessorEditor::updateMidFreqButtonText()
+{
+    static const char* freqNames[5] = { "220 Hz", "450 Hz", "800 Hz", "1.6 kHz", "3 kHz" };
+    const int idx = juce::jlimit (0, 4, juce::roundToInt (audioProcessor.apvts.getRawParameterValue ("MID_FREQ")->load()));
+    const juce::String text = "MID " + juce::String (freqNames[idx]);
+    if (midFreqButton.getButtonText() != text)
+        midFreqButton.setButtonText (text);
+}
+
+void BassmaniacsAudioProcessorEditor::updateModeButtons()
+{
+    const bool bassman = audioProcessor.apvts.getRawParameterValue ("AMP_BASSMAN")->load() > 0.5f;
+    lastAmpBassman = bassman;
+    ultraLoButton.setEnabled (! bassman);
+    ultraHiButton.setEnabled (! bassman);
+    midFreqButton.setEnabled (! bassman);
+    presenceButton.setEnabled (bassman);
+    brightButton.setEnabled (bassman);
+}
+
+// 20 Hz : LED clip (pic relevé côté audio) + synchro si l'hôte automatise AMP/MID_FREQ
+void BassmaniacsAudioProcessorEditor::timerCallback()
+{
+    bool ledChanged = false;
+    if (audioProcessor.takeInputPeak() > 0.891251f) // -1 dBFS
+    {
+        if (! clipLedOn) { clipLedOn = true; ledChanged = true; }
+        clipHoldTicks = 10; // ~0,5 s
+    }
+    else if (clipLedOn && --clipHoldTicks <= 0)
+    {
+        clipLedOn = false;
+        ledChanged = true;
+    }
+
+    const bool bassman = audioProcessor.apvts.getRawParameterValue ("AMP_BASSMAN")->load() > 0.5f;
+    if (bassman != lastAmpBassman)
+    {
+        updateAmpButtonText();
+        updateModeButtons();
+    }
+    updateMidFreqButtonText();
+
+    if (ledChanged)
+        repaint();
 }

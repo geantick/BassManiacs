@@ -161,6 +161,43 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     captures Luxury/Classic relues visuellement, build Release OK
     sans installation.
 
+12. ✅ **Switch AMP SVT/Bassman + options Tier 1 (12/12)** : nouveau
+    paramètre `AMP_BASSMAN` (bouton « AMP: SVT/BASSMAN » à droite de
+    DRIVE, texte synchronisé par timer 20 Hz avec l'automation hôte).
+    SVT (défaut, rétrocompatible) : sélecteur médiums 5 positions
+    220/450/800/1,6k/3k (`MID_FREQ`, défaut 800 Hz proche de l'ancien
+    600 Hz fixe), Bass shelf @55 Hz (40 Hz au manuel SVT-CL),
+    Treble @4 kHz, **Ultra Lo** (pic −9 dB @500 Hz) et **Ultra Hi**
+    (shelf +9 dB @8 kHz, specs SVT-CL), saturation tanh asymétrique
+    inchangée. Bassman : Bass @120 Hz, Mid fixe @500 Hz, Treble @3 kHz,
+    courbe de drive plus douce, **Presence** simplifiée (pic +6 dB
+    @4,5 kHz) et **Bright** type bright-cap (shelf treble +6 dB
+    proportionnel à bas Gain, sur le lissage du gain). Les options
+    d'un modèle sont désactivées dans l'autre (boutons grisés).
+    Commun : **Pad −15 dB** (avant saturation, dans le lissage du
+    Gain) + **LED CLIP IN** (pic d'entrée relevé en `atomic` côté
+    audio, temporisation ~0,5 s côté éditeur) ; **cab de secours**
+    quand aucune IR n'est chargée (HP 70 Hz + creux −6 dB @400 Hz +
+    rolloff −6 dB @6,5 kHz) au lieu du préampli sec. Tone stack passé
+    à 6 filtres (les 3 historiques + Ultra Lo/Hi/Presence), fondu
+    ~20 ms et cache de coefficients étendus (mode, `MID_FREQ`,
+    switches, bright). 4 presets ajoutés (SVT Growl, SVT Sub,
+    Bassman Tweed, Bassman Bright ; les 6 historiques gardent leur
+    index, voicing SVT par défaut). Vérifié par harnais JUCE :
+    compat ancienne session (état sans les nouveaux paramètres →
+    défauts SVT neutres), presets par modèle, formes d'onde
+    SVT≠Bassman, pad (RMS ÷5), pic clip, Ultra Hi (+68 % à 8 kHz,
+    +149 % à 12 kHz, neutre à 1 kHz) ; captures offscreen Luxury
+    SVT/Bassman relues (layout des nouveaux boutons dans les zones
+    libres, aucun chevauchement). ⚠️ Piège harnais : appeler
+    `setPlayConfigDetails` avant `prepareToPlay`, sinon
+    `getSampleRate()==0` et `updateToneStack()` sort immédiatement.
+    Hors périmètre (Tier 2, plus tard) : préampli multi-étages,
+    sag d'alimentation, tone stack Bassman interactif réel.
+    Note : le shelf Bass SVT @55 Hz change le rendu des anciennes
+    sessions (plus de sous-graves, moins de bas-mid) — voulu,
+    conforme au manuel Ampeg.
+
 ## Prochaine étape
 
 Tester dans REAPER (redémarrer REAPER pour recharger le binaire
@@ -168,7 +205,11 @@ installé dans `~/.vst3/BassManiacs.vst3/`, l'installation atomique
 cf. ci-dessus ne crash pas le processus en cours mais ne recharge
 pas le nouveau code dans l'instance déjà ouverte) : basculer peau
 STYLE (textes lisibles en Luxury, peau conservée après réouverture),
-bouton DRIVE visible, IR `.aif/.flac` dans la navigation ‹ ›.
-Pistes restantes : bump version 1.1.0 + correction du chemin de
-modules dans le `.jucer` via Projucer, presets supplémentaires
+bouton DRIVE visible, IR `.aif/.flac` dans la navigation ‹ ›,
+switch AMP SVT/Bassman et ses options (Ultra Lo/Hi, sélecteur
+médiums, Pad/LED clip, Presence/Bright, cab de secours sans IR),
+écouter les presets SVT Growl/Sub et Bassman Tweed/Bright.
+Pistes restantes : Tier 2 (préampli multi-étages, sag, tone stack
+Bassman interactif réel), bump version 1.1.0 + correction du chemin
+de modules dans le `.jucer` via Projucer, presets supplémentaires
 utilisateur, metering de sortie.

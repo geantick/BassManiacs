@@ -1,0 +1,46 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 11.00
+# Visual Studio Version 18
+
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "BassManiacs - Standalone Plugin", "BassManiacs_StandalonePlugin.vcxproj", "{44B95756-E4C3-A51E-CF70-33BD6A2FC83D}"
+	ProjectSection(ProjectDependencies) = postProject
+		{23D6A9F7-4E9E-47C3-EE7C-F0E7DF4DEC55} = {23D6A9F7-4E9E-47C3-EE7C-F0E7DF4DEC55}
+	EndProjectSection
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "BassManiacs - VST3", "BassManiacs_VST3.vcxproj", "{3E0EB6A2-B1F6-DFA0-F094-1E01427B0BEA}"
+	ProjectSection(ProjectDependencies) = postProject
+		{23D6A9F7-4E9E-47C3-EE7C-F0E7DF4DEC55} = {23D6A9F7-4E9E-47C3-EE7C-F0E7DF4DEC55}
+		{616AEA7B-59BB-5DC2-3D2E-91023DBDDC8B} = {616AEA7B-59BB-5DC2-3D2E-91023DBDDC8B}
+	EndProjectSection
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "BassManiacs - Shared Code", "BassManiacs_SharedCode.vcxproj", "{23D6A9F7-4E9E-47C3-EE7C-F0E7DF4DEC55}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "BassManiacs - VST3 Manifest Helper", "BassManiacs_VST3ManifestHelper.vcxproj", "{616AEA7B-59BB-5DC2-3D2E-91023DBDDC8B}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|x64 = Debug|x64
+		Release|x64 = Release|x64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{3E0EB6A2-B1F6-DFA0-F094-1E01427B0BEA}.Debug|x64.ActiveCfg = Debug|x64
+		{3E0EB6A2-B1F6-DFA0-F094-1E01427B0BEA}.Debug|x64.Build.0 = Debug|x64
+		{3E0EB6A2-B1F6-DFA0-F094-1E01427B0BEA}.Release|x64.ActiveCfg = Release|x64
+		{3E0EB6A2-B1F6-DFA0-F094-1E01427B0BEA}.Release|x64.Build.0 = Release|x64
+		{44B95756-E4C3-A51E-CF70-33BD6A2FC83D}.Debug|x64.ActiveCfg = Debug|x64
+		{44B95756-E4C3-A51E-CF70-33BD6A2FC83D}.Debug|x64.Build.0 = Debug|x64
+		{44B95756-E4C3-A51E-CF70-33BD6A2FC83D}.Release|x64.ActiveCfg = Release|x64
+		{44B95756-E4C3-A51E-CF70-33BD6A2FC83D}.Release|x64.Build.0 = Release|x64
+		{23D6A9F7-4E9E-47C3-EE7C-F0E7DF4DEC55}.Debug|x64.ActiveCfg = Debug|x64
+		{23D6A9F7-4E9E-47C3-EE7C-F0E7DF4DEC55}.Debug|x64.Build.0 = Debug|x64
+		{23D6A9F7-4E9E-47C3-EE7C-F0E7DF4DEC55}.Release|x64.ActiveCfg = Release|x64
+		{23D6A9F7-4E9E-47C3-EE7C-F0E7DF4DEC55}.Release|x64.Build.0 = Release|x64
+		{616AEA7B-59BB-5DC2-3D2E-91023DBDDC8B}.Debug|x64.ActiveCfg = Debug|x64
+		{616AEA7B-59BB-5DC2-3D2E-91023DBDDC8B}.Debug|x64.Build.0 = Debug|x64
+		{616AEA7B-59BB-5DC2-3D2E-91023DBDDC8B}.Release|x64.ActiveCfg = Release|x64
+		{616AEA7B-59BB-5DC2-3D2E-91023DBDDC8B}.Release|x64.Build.0 = Release|x64
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal

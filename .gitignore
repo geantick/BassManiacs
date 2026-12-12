@@ -1,0 +1,6 @@
+Builds/LinuxMakefile/build/
+Builds/VisualStudio2026/x64/
+Builds/VisualStudio2026/.vs/
+*.vcxproj.user
+*.suo
+.DS_Store

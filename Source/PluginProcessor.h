@@ -1,0 +1,68 @@
+#pragma once
+#include <JuceHeader.h>
+
+class BassmaniacsAudioProcessor  : public juce::AudioProcessor
+{
+public:
+    BassmaniacsAudioProcessor();
+    ~BassmaniacsAudioProcessor() override = default;
+    
+    void loadImpulseResponse(const juce::File& file);
+
+    // Méthodes standards JUCE
+    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override;
+    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+
+    const juce::String getName() const override { return "Bassmaniacs"; }
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    double getTailLengthSeconds() const override { return 0.0; }
+
+   int getNumPrograms() override;
+int getCurrentProgram() override;
+void setCurrentProgram (int index) override;
+const juce::String getProgramName (int index) override;
+void changeProgramName (int index, const juce::String& newName) override;
+
+    void getStateInformation (juce::MemoryBlock& destData) override;
+    void setStateInformation (const void* data, int sizeInBytes) override;
+    void loadNextIR();
+void loadPreviousIR();
+juce::String getActiveIRName() const { return currentIRName; }
+
+    #ifndef JucePlugin_PreferredChannelConfigurations
+    bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
+    #endif
+
+    // Paramètres exposés à l'AudioProcessorValueTreeState
+    juce::AudioProcessorValueTreeState apvts;
+
+private:
+    juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+    
+    std::atomic<bool> irIsLoaded { false };
+    std::atomic<bool> isDriveMode { true };
+    juce::dsp::Oversampling<float> oversampling;
+    juce::dsp::Convolution cabinetSim;
+    
+    juce::String currentIRName { "Aucune IR" };
+juce::File currentDirectory;
+juce::Array<juce::File> irFiles;
+int currentIRIndex = -1;
+void updateIRList(const juce::File& file);
+    
+    // On définit le type de filtre : un duplicateur qui gère le mono vers stéréo
+    using FilterType = juce::dsp::IIR::Filter<float>;
+    using StereoFilter = juce::dsp::ProcessorDuplicator<FilterType, juce::dsp::IIR::Coefficients<float>>;
+
+    // La chaîne utilise maintenant des filtres stéréo
+    juce::dsp::ProcessorChain<StereoFilter, StereoFilter, StereoFilter> toneStackChain;
+
+    void updateToneStack();
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BassmaniacsAudioProcessor)
+};

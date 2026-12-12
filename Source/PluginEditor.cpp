@@ -1,0 +1,214 @@
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+#include "BinaryData.h"
+
+//==============================================================================
+// 1. DESSIN DU BOUTON BAKÉLITE
+//==============================================================================
+void CustomKnob::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, 
+                                   float sliderPos, const float rotaryStartAngle, 
+                                   const float rotaryEndAngle, juce::Slider& slider)
+{
+    juce::ignoreUnused (slider);
+    auto bounds = juce::Rectangle<int> (x, y, width, height).toFloat().reduced (10);
+    auto radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) / 2.0f;
+    auto angle = rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
+    auto centreX = bounds.getCentreX();
+    auto centreY = bounds.getCentreY();
+
+    // Corps noir
+    g.setColour (juce::Colours::black.brighter(0.08f));
+    g.fillEllipse (centreX - radius, centreY - radius, radius * 2.0f, radius * 2.0f);
+
+    // Relief
+    g.setColour (juce::Colours::white.withAlpha(0.15f));
+    g.drawEllipse (centreX - radius, centreY - radius, radius * 2.0f, radius * 2.0f, 1.5f);
+
+    // Index blanc
+    juce::Path p;
+    auto pointerLength = radius * 0.8f;
+    auto pointerThickness = 3.0f;
+    p.addRoundedRectangle (-pointerThickness * 0.5f, -radius, pointerThickness, pointerLength, 1.0f);
+    g.setColour (juce::Colours::white);
+    g.fillPath (p, juce::AffineTransform::rotation (angle).translated (centreX, centreY));
+}
+
+//==============================================================================
+BassmaniacsAudioProcessorEditor::BassmaniacsAudioProcessorEditor (BassmaniacsAudioProcessor& p)
+    : AudioProcessorEditor (&p), audioProcessor (p)
+{
+    // CHARGEMENT DE L'IMAGE
+    luxuryBackground = juce::ImageCache::getFromMemory (BinaryData::background_png, BinaryData::background_pngSize);
+
+    // BOUTON STYLE (Correction de l'erreur C2280 ici)
+    addAndMakeVisible(skinButton);
+    
+skinButton.onClick = [this] { 
+    useLuxurySkin = !useLuxurySkin; 
+    
+    // On crée le message séparément pour éviter les erreurs de pointeur
+    juce::String debugMessage = "Skin change ! Etat : ";
+    debugMessage += (useLuxurySkin ? "Luxury" : "Classic");
+    
+    juce::Logger::writeToLog (debugMessage);
+    
+    repaint(); 
+};
+
+    // CONFIGURATION SLIDERS
+    auto setupSlider = [this](juce::Slider& s) {
+    s.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+    s.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 70, 20);
+    s.setLookAndFeel(&customKnobLookAndFeel);
+    
+    // On force le texte en noir pour le mode Classic
+    s.setColour(juce::Slider::textBoxTextColourId, juce::Colours::black); 
+    s.setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    addAndMakeVisible(s);
+};
+
+    setupSlider(gainSlider);
+    setupSlider(bassSlider);
+    setupSlider(midSlider);
+    setupSlider(trebleSlider);
+    setupSlider(volSlider);
+
+    // BOUTON DRIVE (Invisible pour laisser le dessin du paint apparaître)
+    addAndMakeVisible (driveButton);
+    driveButton.setAlpha(0.0f); 
+    driveButton.setClickingTogglesState(true); 
+    driveButton.onClick = [this] { repaint(); };
+
+    // ATTACHMENTS
+    gainAtt = std::make_unique<Attachment>(audioProcessor.apvts, "GAIN", gainSlider);
+    bassAtt = std::make_unique<Attachment>(audioProcessor.apvts, "BASS", bassSlider);
+    midAtt = std::make_unique<Attachment>(audioProcessor.apvts, "MID", midSlider);
+    trebleAtt = std::make_unique<Attachment>(audioProcessor.apvts, "TREBLE", trebleSlider);
+    volAtt = std::make_unique<Attachment>(audioProcessor.apvts, "VOLUME", volSlider);
+    driveAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "DRIVE_ON", driveButton);
+
+    // IR SECTION
+    addAndMakeVisible(loadIRButton);
+    loadIRButton.onClick = [this] { openFileBrowser(); };
+    addAndMakeVisible(nextIRButton);
+    addAndMakeVisible(prevIRButton);
+    addAndMakeVisible(irNameLabel);
+    irNameLabel.setText("Aucune IR", juce::dontSendNotification);
+    irNameLabel.setJustificationType(juce::Justification::centred);
+
+    prevIRButton.onClick = [this] { audioProcessor.loadPreviousIR(); updateIRDisplay(); };
+    nextIRButton.onClick = [this] { audioProcessor.loadNextIR(); updateIRDisplay(); };
+
+    setSize (600, 350);
+}
+
+BassmaniacsAudioProcessorEditor::~BassmaniacsAudioProcessorEditor() 
+{
+    gainSlider.setLookAndFeel(nullptr);
+    bassSlider.setLookAndFeel(nullptr);
+    midSlider.setLookAndFeel(nullptr);
+    trebleSlider.setLookAndFeel(nullptr);
+    volSlider.setLookAndFeel(nullptr);
+}
+
+//==============================================================================
+void BassmaniacsAudioProcessorEditor::paint (juce::Graphics& g)
+{
+    // --- 1. LE FOND ---
+    if (useLuxurySkin && luxuryBackground.isValid())
+    {
+        g.drawImageWithin (luxuryBackground, 0, 0, getWidth(), getHeight(), 
+                           juce::RectanglePlacement::fillDestination);
+    
+       
+    }
+    
+          
+    
+    else
+    {
+        g.fillAll (juce::Colours::lightgrey); 
+        g.setColour (juce::Colours::black);
+        g.setFont (juce::FontOptions(26.0f).withStyle("Bold"));
+        g.drawText ("BASSMANIACS", 0, 10, getWidth(), 40, juce::Justification::centred);
+    }
+
+    
+    //=============texte des boutons=======
+    
+    g.setColour(useLuxurySkin ? juce::Colours::white : juce::Colours::black);
+    g.drawText("GAIN", gainSlider.getX(), gainSlider.getY() - 15, gainSlider.getWidth(), 20, juce::Justification::centred);
+    g.drawText("BASS", bassSlider.getX(), bassSlider.getY() - 15, bassSlider.getWidth(), 20, juce::Justification::centred);
+    g.drawText("MID", midSlider.getX(), midSlider.getY() - 15, midSlider.getWidth(), 20, juce::Justification::centred);
+    g.drawText("TREBLE", trebleSlider.getX(), trebleSlider.getY() - 15, trebleSlider.getWidth(), 20, juce::Justification::centred);
+    g.drawText("VOL", volSlider.getX(), volSlider.getY() - 15, volSlider.getWidth(), 20, juce::Justification::centred);
+    
+    
+    // --- 2. SECTION SATURATION (Visible sur les deux skins) ---
+    int centerX = getWidth() / 2;
+    int satY = 245;
+    bool isDriveActive = audioProcessor.apvts.getRawParameterValue("DRIVE_ON")->load() > 0.5f;
+
+    // LED
+    g.setColour (isDriveActive ? juce::Colours::red : juce::Colours::black.brighter(0.2f));
+    g.fillEllipse (static_cast<float>(centerX) - 95.0f, static_cast<float>(satY) - 6.0f, 12.0f, 12.0f);
+
+    // TEXTE (Adaptation couleur selon le skin)
+    g.setColour (useLuxurySkin ? juce::Colours::white : juce::Colours::black);
+    g.setFont (juce::FontOptions(16.0f).withStyle("Bold"));
+    g.drawText ("SATURATION", centerX - 75, satY - 15, 150, 30, juce::Justification::centred);
+
+    // SWITCH
+    juce::Rectangle<int> switchRect (centerX + 60, satY - 10, 40, 20);
+    g.setColour (juce::Colours::black.brighter(0.2f));
+    g.fillRoundedRectangle (switchRect.toFloat(), 4.0f);
+    g.setColour (juce::Colours::silver);
+    auto thumb = isDriveActive ? switchRect.removeFromRight(20).reduced(2) : switchRect.removeFromLeft(20).reduced(2);
+    g.fillRoundedRectangle (thumb.toFloat(), 3.0f);
+}
+
+void BassmaniacsAudioProcessorEditor::resized() 
+{
+    auto area = getLocalBounds();
+    
+    // 1. On réserve le haut pour la barre de contrôle (Style, etc.)
+    auto topBar = area.removeFromTop(40);
+    skinButton.setBounds (topBar.removeFromRight(70).reduced(5));
+
+    // 2. On prend la zone des sliders (on commence donc sous la barre de 40px)
+    auto sliderArea = area.removeFromTop(200); 
+    int sliderWidth = sliderArea.getWidth() / 5;
+    
+    gainSlider.setBounds(sliderArea.removeFromLeft(sliderWidth).reduced(10));
+    bassSlider.setBounds(sliderArea.removeFromLeft(sliderWidth).reduced(10));
+    midSlider.setBounds(sliderArea.removeFromLeft(sliderWidth).reduced(10));
+    trebleSlider.setBounds(sliderArea.removeFromLeft(sliderWidth).reduced(10));
+    volSlider.setBounds(sliderArea.reduced(10));
+
+    // 3. Section Basse (Saturation et IR)
+    int centerX = getWidth() / 2;
+    driveButton.setBounds(centerX + 60, 245, 40, 20); 
+    
+    loadIRButton.setBounds(centerX - 80, 275, 160, 30);
+    prevIRButton.setBounds(centerX - 130, 310, 40, 30);
+    nextIRButton.setBounds(centerX + 90, 310, 40, 30);
+    irNameLabel.setBounds(centerX - 85, 310, 170, 30);
+}
+
+void BassmaniacsAudioProcessorEditor::openFileBrowser() 
+{
+    fileChooser = std::make_unique<juce::FileChooser> ("Select IR...",
+        juce::File::getSpecialLocation(juce::File::userHomeDirectory), "*.wav;*.aif");
+    auto chooserFlags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
+    fileChooser->launchAsync (chooserFlags, [this] (const juce::FileChooser& fc) {
+        auto file = fc.getResult();
+        if (file.existsAsFile()) {
+            audioProcessor.loadImpulseResponse(file);
+            updateIRDisplay();
+        }
+    });
+}
+
+void BassmaniacsAudioProcessorEditor::updateIRDisplay() {
+    irNameLabel.setText(audioProcessor.getActiveIRName(), juce::dontSendNotification);
+}

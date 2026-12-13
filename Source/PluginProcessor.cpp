@@ -279,13 +279,19 @@ void BassmaniacsAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
     for (int ch = 0; ch < 2; ++ch)
     {
         sagLp[ch] = 0.0f;
-        for (int st = 0; st < 3; ++st)
-        {
-            hpXPrev[ch][st] = 0.0f;
-            hpYPrev[ch][st] = 0.0f;
-        }
+        for (int model = 0; model < 2; ++model)
+            for (int st = 0; st < 3; ++st)
+            {
+                hpXPrev[model][ch][st] = 0.0f;
+                hpYPrev[model][ch][st] = 0.0f;
+            }
     }
     sagGainSmooth = sagGainPrev = 1.0f;
+
+    // Tampon du fondu SVT<->Bassman (item 28), dimensionne au bloc max pour
+    // ne jamais avoir a (re)allouer dans processBlock.
+    bassmanTempBuffer.setSize (2, samplesPerBlock, false, false, true);
+    bassmanTempBuffer.clear();
 
     // Reset MNA Bassman + filtres Presence/Bright séparés
     for (auto& caps : manCapStates)
@@ -397,6 +403,33 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         smoothedPresetTrim += (presetTrimTarget - smoothedPresetTrim) * alpha;
     }
 
+    // Fondus anti-clic (item 28) : Drive et modele d'ampli ne basculent
+    // plus brutalement — les deux voies sont toujours calculees (les
+    // etats HP/tone stacks restent chauds) et fondues au mix lisse
+    // (~20 ms, rampe lineaire intra-bloc plus bas).
+    const double driveMixTarget = driveOn ? 1.0 : 0.0;
+    const double ampMixTarget = ampBassman ? 1.0 : 0.0;
+    if (smoothedDriveMix < 0.0)
+    {
+        smoothedDriveMix = driveMixTarget;
+        driveMixPrevBlock = smoothedDriveMix;
+    }
+    else if (auto sr = getSampleRate(); sr > 0.0)
+    {
+        const auto alpha = 1.0 - std::exp (-(double) std::max (1, getBlockSize()) / (0.02 * sr));
+        smoothedDriveMix += (driveMixTarget - smoothedDriveMix) * alpha;
+    }
+    if (smoothedAmpMix < 0.0)
+    {
+        smoothedAmpMix = ampMixTarget;
+        ampMixPrevBlock = smoothedAmpMix;
+    }
+    else if (auto sr = getSampleRate(); sr > 0.0)
+    {
+        const auto alpha = 1.0 - std::exp (-(double) std::max (1, getBlockSize()) / (0.02 * sr));
+        smoothedAmpMix += (ampMixTarget - smoothedAmpMix) * alpha;
+    }
+
     // 3. DSP - SATURATION SUR-ÉCHANTILLONNÉE x4 (anti-aliasing)
     juce::dsp::AudioBlock<float> block(buffer);
     auto upBlock = oversampling.processSamplesUp (block);
@@ -407,78 +440,88 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     // couplage 1 pôle (le HP bloque le DC du biais entre étages et crée
     // l'interaction graves/saturation). Gains AC petits signaux ≈0,93 (SVT)
     // et ≈0,81 (Bassman), proches des anciennes courbes par-mode.
-    float stageGain[3], stageBias[3], stageScale[3];
-    float driveMakeup; // restaure les crêtes ≈1,2 de l'ancien tanh asymétrique
-    if (ampBassman)
-    {
-        stageGain[0] = 0.75f; stageBias[0] =  0.14f; stageScale[0] = 1.20f;
-        stageGain[1] = 0.85f; stageBias[1] = -0.10f; stageScale[1] = 1.10f;
-        stageGain[2] = 0.95f; stageBias[2] =  0.08f; stageScale[2] = 1.05f;
-        driveMakeup = 1.50f;
-    }
-    else
-    {
-        stageGain[0] = 0.80f; stageBias[0] =  0.10f; stageScale[0] = 1.20f;
-        stageGain[1] = 0.90f; stageBias[1] = -0.07f; stageScale[1] = 1.10f;
-        stageGain[2] = 1.00f; stageBias[2] =  0.05f; stageScale[2] = 1.00f;
-        driveMakeup = 1.35f;
-    }
-    const float hpFc = ampBassman ? 28.0f : 22.0f;
-    const float hpA = std::exp (-2.0f * juce::MathConstants<float>::pi * hpFc
-                                / ((float) getSampleRate() * oversampling.getOversamplingFactor()));
+    // Les DEUX modeles sont toujours calcules (item 28) et fondus avec le
+    // mix d'ampli, puis fondus avec le Clean via le mix Drive : ainsi
+    // aucun etat (HP de couplage) ne depérit en standby, et une bascule
+    // a vide ne produit plus le thump qu'on mesurait a -19 dBFS.
+    static const float stageGain[2][3]  = { { 0.80f, 0.90f, 1.00f }, { 0.75f, 0.85f, 0.95f } }; // [0]=SVT [1]=Bassman
+    static const float stageBias[2][3]  = { { 0.10f, -0.07f, 0.05f }, { 0.14f, -0.10f, 0.08f } };
+    static const float stageScale[2][3] = { { 1.20f, 1.10f, 1.00f }, { 1.20f, 1.10f, 1.05f } };
+    static const float driveMakeup[2]   = { 1.35f, 1.50f }; // restaure les crêtes ≈1,2
+    static const float modelHpFc[2]     = { 22.0f, 28.0f };
+    float hpA[2];
+    for (int m = 0; m < 2; ++m)
+        hpA[m] = std::exp (-2.0f * juce::MathConstants<float>::pi * modelHpFc[m]
+                           / ((float) getSampleRate() * oversampling.getOversamplingFactor()));
+
+    const auto upSamples = (float) juce::jmax<size_t> (upBlock.getNumSamples(), 1);
+    const float driveMixStep = (float) ((smoothedDriveMix - driveMixPrevBlock) / upSamples);
+    const float ampMixStep = (float) ((smoothedAmpMix - ampMixPrevBlock) / upSamples);
 
     for (size_t ch = 0; ch < upBlock.getNumChannels(); ++ch)
     {
         float* data = upBlock.getChannelPointer(ch);
         const int chan = (int) juce::jmin<size_t> (ch, 1);
+        float driveMix = (float) driveMixPrevBlock;
+        float ampMix = (float) ampMixPrevBlock;
 
         for (size_t s = 0; s < upBlock.getNumSamples(); ++s)
         {
             // On utilise un multiplicateur de 1.5f pour bien entendre la saturation
-            float inputSignal = data[s] * gainFactor;
+            const float inputSignal = data[s] * gainFactor;
 
-            if (driveOn)
+            // Mode Clean : linéaire sous le genou (0.8), soft-knee tanh
+            // au-dessus seulement. Même gain petits signaux qu'avant
+            // (inputSignal * 0.5), mais plus aucune coloration en dessous.
+            const float yClean = inputSignal * 0.5f;
+            const float knee = 0.8f;
+            float cleanSample;
+            if (yClean > knee)
+                cleanSample = knee + 0.2f * std::tanh ((yClean - knee) / 0.2f);
+            else if (yClean < -knee)
+                cleanSample = -knee + 0.2f * std::tanh ((yClean + knee) / 0.2f);
+            else
+                cleanSample = yClean;
+
+            // Drive des deux modeles (toujours calcules : etats chauds)
+            float driveModel[2];
+            for (int m = 0; m < 2; ++m)
             {
-                float v = std::tanh (inputSignal * stageGain[0] + stageBias[0]) * stageScale[0];
+                float v = std::tanh (inputSignal * stageGain[m][0] + stageBias[m][0]) * stageScale[m][0];
                 for (int st = 0; st < 3; ++st)
                 {
                     // HP 1 pôle : y = a*(yPrev + x - xPrev)
-                    const float y = hpA * (hpYPrev[chan][st] + v - hpXPrev[chan][st]);
-                    hpXPrev[chan][st] = v;
-                    hpYPrev[chan][st] = y;
+                    const float y = hpA[m] * (hpYPrev[m][chan][st] + v - hpXPrev[m][chan][st]);
+                    hpXPrev[m][chan][st] = v;
+                    hpYPrev[m][chan][st] = y;
                     v = y;
                     if (st < 2)
-                        v = std::tanh (v * stageGain[st + 1] + stageBias[st + 1]) * stageScale[st + 1];
+                        v = std::tanh (v * stageGain[m][st + 1] + stageBias[m][st + 1]) * stageScale[m][st + 1];
                 }
-                data[s] = v * driveMakeup;
+                driveModel[m] = v * driveMakeup[m];
             }
-            else
-            {
-                // Mode Clean : linéaire sous le genou (0.8), soft-knee tanh
-                // au-dessus seulement. Même gain petits signaux qu'avant
-                // (inputSignal * 0.5), mais plus aucune coloration en dessous.
-                const float y = inputSignal * 0.5f;
-                const float knee = 0.8f;
-                if (y > knee)
-                    data[s] = knee + 0.2f * std::tanh ((y - knee) / 0.2f);
-                else if (y < -knee)
-                    data[s] = -knee + 0.2f * std::tanh ((y + knee) / 0.2f);
-                else
-                    data[s] = y;
-            }
+
+            driveMix = juce::jlimit (0.0f, 1.0f, driveMix + driveMixStep);
+            ampMix = juce::jlimit (0.0f, 1.0f, ampMix + ampMixStep);
+            const float driveSample = driveModel[0] * (1.0f - ampMix) + driveModel[1] * ampMix;
+            data[s] = cleanSample * (1.0f - driveMix) + driveSample * driveMix;
         }
     }
+    // (driveMixPrevBlock/ampMixPrevBlock seront mis a jour apres le fondu
+    // des tone stacks plus bas, qui a besoin de la valeur du bloc precedent)
 
     oversampling.processSamplesDown (block);
 
     // 3b. Sag d'alimentation (Tier 2, Drive uniquement) : l'enveloppe des
     // graves (LP 120 Hz, pic sur le bloc) tire le gain vers le bas —
     // attaque ~15 ms, relâchement ~250 ms, rampe linéaire sur le bloc.
-    // Profondeur max : Bassman (redressement tube) -4 dB, SVT -1,5 dB.
+    // Profondeur max : Bassman (redressement tube) -4 dB, SVT -1,5 dB,
+    // interpolee par le mix d'ampli et pondee par le mix Drive (item 28) ;
+    // le detecteur tourne toujours pour rester chaud en mode Clean.
     {
         float sagTarget = 1.0f;
         const double sr = getSampleRate();
-        if (driveOn && sr > 0.0)
+        if (sr > 0.0)
         {
             const float lpA = std::exp (-2.0f * juce::MathConstants<float>::pi * 120.0f / (float) sr);
             float lowPeak = 0.0f;
@@ -495,8 +538,8 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
                 sagLp[chan] = lp;
             }
             const float amount = juce::jlimit (0.0f, 1.0f, (lowPeak - 0.15f) / 0.6f);
-            const float depthDb = ampBassman ? 4.0f : 1.5f;
-            sagTarget = juce::Decibels::decibelsToGain (-depthDb * amount);
+            const float depthDb = (1.5f + 2.5f * (float) smoothedAmpMix) * amount * (float) smoothedDriveMix;
+            sagTarget = juce::Decibels::decibelsToGain (-depthDb);
         }
 
         const float tau = sagTarget < sagGainSmooth ? 0.015f : 0.25f;
@@ -525,10 +568,45 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     // 4. EQ & IR (le bloc a déjà été défini pour l'oversampling)
     juce::dsp::ProcessContextReplacing<float> context(block);
 
-    if (ampBassman)
+    // Tone stacks SVT (biquads) et Bassman (FMV MNA + Presence/Bright)
+    // TOUJOURS calcules et fondus par le mix d'ampli (item 28) : aucun
+    // etat (condensateurs MNA, filtres) ne deperit pendant que l'autre
+    // modele joue, et le changement de modele est un fondu ~20 ms au
+    // lieu d'un saut de coefficients/coeur de stack.
+    if (bassmanTempBuffer.getNumSamples() >= numSamples
+        && bassmanTempBuffer.getNumChannels() >= buffer.getNumChannels()
+        && buffer.getNumChannels() > 0)
     {
-        // Tone stack FMV réel (MNA) puis Presence/Bright simplifiés
-        processBassmanStack (buffer);
+        // Copie d'entree pour la voie Bassman (premier plan : SVT)
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+            bassmanTempBuffer.copyFrom (ch, 0, buffer, ch, 0, numSamples);
+
+        toneStackChain.process (context);
+
+        auto tempBlock = juce::dsp::AudioBlock<float> (bassmanTempBuffer).getSubBlock (0, (size_t) numSamples);
+        juce::dsp::ProcessContextReplacing<float> tempContext (tempBlock);
+        processBassmanStack (bassmanTempBuffer, numSamples);
+        presenceFilter.process (tempContext);
+        brightFilter.process (tempContext);
+
+        // Fondu intra-bloc SVT(1-m) + Bassman(m), m : ampMixPrevBlock -> smoothedAmpMix
+        const float ampStep = (float) ((smoothedAmpMix - ampMixPrevBlock) / (double) juce::jmax (1, numSamples));
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+        {
+            auto* mainData = buffer.getWritePointer (ch);
+            const auto* tempData = bassmanTempBuffer.getReadPointer (ch);
+            float m = (float) ampMixPrevBlock;
+            for (int s = 0; s < numSamples; ++s)
+            {
+                m = juce::jlimit (0.0f, 1.0f, m + ampStep);
+                mainData[s] = mainData[s] * (1.0f - m) + tempData[s] * m;
+            }
+        }
+    }
+    else if (ampBassman)
+    {
+        // Repli (bloc plus grand que prepareToPlay) : ancien comportement
+        processBassmanStack (buffer, numSamples);
         presenceFilter.process (context);
         brightFilter.process (context);
     }
@@ -536,6 +614,8 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     {
         toneStackChain.process (context);
     }
+    ampMixPrevBlock = smoothedAmpMix;
+    driveMixPrevBlock = smoothedDriveMix;
 
     if (irIsLoaded.load())
     {
@@ -622,8 +702,8 @@ void BassmaniacsAudioProcessor::updateBassmanStack()
         || std::abs (smoothedBass - lastMnaBass) > 1.0e-4f
         || std::abs (smoothedMid - lastMnaMid) > 1.0e-4f
         || std::abs (smoothedTreble - lastMnaTreble) > 1.0e-4f
-        || std::abs (smoothedPresence - lastAppliedPresence) > 1.0e-4f
-        || std::abs (smoothedBright - lastAppliedBright) > 1.0e-4f;
+        || std::abs (smoothedPresenceBassman - lastAppliedPresenceBassman) > 1.0e-4f
+        || std::abs (smoothedBrightBassman - lastAppliedBrightBassman) > 1.0e-4f;
     if (! changed) return;
 
     double G[7][7] {};
@@ -661,19 +741,19 @@ void BassmaniacsAudioProcessor::updateBassmanStack()
             mnaInv[i][j] = inv[i][j];
 
     if (auto presence = juce::dsp::IIR::Coefficients<float>::makePeakFilter ((float) sr, 4500.0f, 0.8f,
-                                                                             juce::Decibels::decibelsToGain (6.0f * smoothedPresence)))
+                                                                             juce::Decibels::decibelsToGain (6.0f * smoothedPresenceBassman)))
         *presenceFilter.state = *presence;
     if (auto bright = juce::dsp::IIR::Coefficients<float>::makePeakFilter ((float) sr, 3000.0f, 0.8f,
-                                                                           juce::Decibels::decibelsToGain (6.0f * smoothedBright)))
+                                                                           juce::Decibels::decibelsToGain (6.0f * smoothedBrightBassman)))
         *brightFilter.state = *bright;
 
     lastMnaBass = smoothedBass; lastMnaMid = smoothedMid; lastMnaTreble = smoothedTreble;
-    lastAppliedPresence = smoothedPresence; lastAppliedBright = smoothedBright;
+    lastAppliedPresenceBassman = smoothedPresenceBassman; lastAppliedBrightBassman = smoothedBrightBassman;
     lastMnaSampleRate = sr;
     mnaReady = true;
 }
 
-void BassmaniacsAudioProcessor::processBassmanStack (juce::AudioBuffer<float>& buffer)
+void BassmaniacsAudioProcessor::processBassmanStack (juce::AudioBuffer<float>& buffer, int numSamplesToProcess)
 {
     if (! mnaReady) return;
 
@@ -689,9 +769,8 @@ void BassmaniacsAudioProcessor::processBassmanStack (juce::AudioBuffer<float>& b
     {
         auto* d = buffer.getWritePointer (ch);
         auto& caps = manCapStates[juce::jmin (ch, 1)];
-        const int numSamples = buffer.getNumSamples();
 
-        for (int s = 0; s < numSamples; ++s)
+        for (int s = 0; s < numSamplesToProcess; ++s)
         {
             double rhs[7] {};
             rhs[0] = d[s] * rinG; // source idéale derrière Rin
@@ -733,11 +812,20 @@ void BassmaniacsAudioProcessor::updateToneStack()
     // Presence/Bright au Bassman (bright cap : effet maximal à bas Gain).
     const bool ampBassman = apvts.getRawParameterValue("AMP_BASSMAN")->load() > 0.5f;
     const int midFreqIdx = juce::jlimit (0, 4, juce::roundToInt (apvts.getRawParameterValue("MID_FREQ")->load()));
+    static const float svtMidFreqs[5] = { 220.0f, 450.0f, 800.0f, 1600.0f, 3000.0f };
+    const float midFreqTargetHz = svtMidFreqs[midFreqIdx];
     const float ultraLoTarget = (! ampBassman && apvts.getRawParameterValue("ULTRA_LO")->load() > 0.5f) ? 1.0f : 0.0f;
     const float ultraHiTarget = (! ampBassman && apvts.getRawParameterValue("ULTRA_HI")->load() > 0.5f) ? 1.0f : 0.0f;
-    const float presenceTarget = (ampBassman && apvts.getRawParameterValue("PRESENCE_ON")->load() > 0.5f) ? 1.0f : 0.0f;
-    const float brightTarget = (ampBassman && apvts.getRawParameterValue("BRIGHT_ON")->load() > 0.5f && smoothedGain >= 0.0)
+    // Presence/Bright : deux cibles, gatee modele pour la chaine SVT,
+    // libre pour le stack Bassman (toujours calcule, item 28)
+    const bool presenceOn = apvts.getRawParameterValue("PRESENCE_ON")->load() > 0.5f;
+    const bool brightOn = apvts.getRawParameterValue("BRIGHT_ON")->load() > 0.5f;
+    const float presenceTarget = (! ampBassman && presenceOn) ? 1.0f : 0.0f;
+    const float presenceBassmanTarget = presenceOn ? 1.0f : 0.0f;
+    const float brightAmount = (smoothedGain >= 0.0)
                                    ? juce::jlimit (0.0f, 1.0f, (7.0f - (float) smoothedGain) / 5.0f) : 0.0f;
+    const float brightTarget = (ampBassman && brightOn) ? brightAmount : 0.0f;
+    const float brightBassmanTarget = brightOn ? brightAmount : 0.0f;
 
     // Lissage sur ~20 ms : évite les clics quand les coefficients
     // changent brutalement d'un bloc à l'autre.
@@ -746,11 +834,14 @@ void BassmaniacsAudioProcessor::updateToneStack()
         smoothedBass = bVal; smoothedMid = mVal; smoothedTreble = tVal;
         smoothedUltraLo = ultraLoTarget; smoothedUltraHi = ultraHiTarget;
         smoothedPresence = presenceTarget; smoothedBright = brightTarget;
+        smoothedPresenceBassman = presenceBassmanTarget; smoothedBrightBassman = brightBassmanTarget;
+        smoothedMidFreqHz = midFreqTargetHz;
         toneStackIsInitialised = true;
         lastToneStackSampleRate = sRate;
         lastAppliedBass = lastAppliedMid = lastAppliedTreble = -1.0f; // forcer le recalcul
         lastAppliedUltraLo = lastAppliedUltraHi = lastAppliedPresence = lastAppliedBright = -1.0f;
-        lastAppliedMidFreq = -1;
+        lastAppliedPresenceBassman = lastAppliedBrightBassman = -1.0f;
+        lastAppliedMidFreqHz = -1.0f;
     }
     else
     {
@@ -762,39 +853,35 @@ void BassmaniacsAudioProcessor::updateToneStack()
         smoothedUltraHi   += (ultraHiTarget - smoothedUltraHi)     * alpha;
         smoothedPresence  += (presenceTarget - smoothedPresence)   * alpha;
         smoothedBright    += (brightTarget - smoothedBright)       * alpha;
+        smoothedPresenceBassman += (presenceBassmanTarget - smoothedPresenceBassman) * alpha;
+        smoothedBrightBassman   += (brightBassmanTarget - smoothedBrightBassman)     * alpha;
+        smoothedMidFreqHz += (midFreqTargetHz - smoothedMidFreqHz) * alpha; // fondu du selecteur mediums
     }
 
-    // Mode Bassman : stack FMV réel (MNA) + Presence/Bright séparés
-    if (ampBassman)
-    {
-        updateBassmanStack();
-        return;
-    }
-
-    // Rien n'a bougé depuis les derniers coefficients appliqués : on saute
-    // le recalcul IIR (c'était le cas à chaque bloc jusqu'ici).
-    if (std::abs (smoothedBass - lastAppliedBass) < 1.0e-5f
+    // Les deux stacks sont calcules a chaque bloc (item 28) : coefficients
+    // SVT recalcules seulement s'ils ont bouge (cache), matrice Bassman
+    // idem dans updateBassmanStack() appele en fin de fonction.
+    const bool svtUnchanged = std::abs (smoothedBass - lastAppliedBass) < 1.0e-5f
         && std::abs (smoothedMid - lastAppliedMid) < 1.0e-5f
         && std::abs (smoothedTreble - lastAppliedTreble) < 1.0e-5f
         && std::abs (smoothedUltraLo - lastAppliedUltraLo) < 1.0e-5f
         && std::abs (smoothedUltraHi - lastAppliedUltraHi) < 1.0e-5f
         && std::abs (smoothedPresence - lastAppliedPresence) < 1.0e-5f
         && std::abs (smoothedBright - lastAppliedBright) < 1.0e-5f
-        && ampBassman == lastAppliedAmpBassman
-        && midFreqIdx == lastAppliedMidFreq)
-        return;
+        && std::abs (smoothedMidFreqHz - lastAppliedMidFreqHz) < 0.5f;
 
-    // Voicing par modèle (simplifié) :
-    // SVT    : Bass @55 Hz (40 Hz au manuel), Mid au sélecteur 220..3k, Treble @4k
-    // Bassman: Bass @120 Hz, Mid @500 Hz, Treble @3k (+ bright cap sur le shelf)
-    static const float svtMidFreqs[5] = { 220.0f, 450.0f, 800.0f, 1600.0f, 3000.0f };
-    const float bassFreq = ampBassman ? 120.0f : 55.0f;
-    const float midFreq = ampBassman ? 500.0f : svtMidFreqs[midFreqIdx];
-    const float trebleFreq = ampBassman ? 3000.0f : 4000.0f;
+    if (! svtUnchanged)
+    {
+    // Voicing SVT de la chaine biquads (dediee SVT maintenant que les deux
+    // stacks tournent en permanence) : Bass @55 Hz (40 Hz au manuel),
+    // Mid au selecteur lisse 220..3k, Treble @4k
+    const float bassFreq = 55.0f;
+    const float midFreq = smoothedMidFreqHz;
+    const float trebleFreq = 4000.0f;
     const float trebleDb = smoothedTreble * 24.0f - 12.0f + 6.0f * smoothedBright;
 
     auto low = juce::dsp::IIR::Coefficients<float>::makeLowShelf(sRate, bassFreq, 0.7f, juce::Decibels::decibelsToGain(smoothedBass * 24.0f - 12.0f));
-    auto mid = juce::dsp::IIR::Coefficients<float>::makePeakFilter(sRate, midFreq, ampBassman ? 0.6f : 0.5f, juce::Decibels::decibelsToGain(smoothedMid * 24.0f - 12.0f));
+    auto mid = juce::dsp::IIR::Coefficients<float>::makePeakFilter(sRate, midFreq, 0.5f, juce::Decibels::decibelsToGain(smoothedMid * 24.0f - 12.0f));
     auto high = juce::dsp::IIR::Coefficients<float>::makeHighShelf(sRate, trebleFreq, 0.7f, juce::Decibels::decibelsToGain(trebleDb));
     auto ultraLo = juce::dsp::IIR::Coefficients<float>::makePeakFilter(sRate, 500.0f, 0.6f, juce::Decibels::decibelsToGain(-9.0f * smoothedUltraLo));
     auto ultraHi = juce::dsp::IIR::Coefficients<float>::makeHighShelf(sRate, 8000.0f, 0.7f, juce::Decibels::decibelsToGain(9.0f * smoothedUltraHi));
@@ -817,9 +904,11 @@ void BassmaniacsAudioProcessor::updateToneStack()
         lastAppliedUltraHi = smoothedUltraHi;
         lastAppliedPresence = smoothedPresence;
         lastAppliedBright = smoothedBright;
-        lastAppliedAmpBassman = ampBassman;
-        lastAppliedMidFreq = midFreqIdx;
+        lastAppliedMidFreqHz = smoothedMidFreqHz;
     }
+    }
+
+    updateBassmanStack();
 }
 
 // Limiteur lookahead : le signal est retardé de N échantillons dans un

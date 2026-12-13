@@ -527,6 +527,41 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     (qui finit vers y≈36 éditeur). Classic inchangé (item 26).
     Vérifié en captures Luxury et Cabinet. Binaire installé.
 
+28. ✅ **Anti-clic : fondus Drive et modèle d'ampli (13/12)** : bug
+    rapporté — à chaque changement de preset ou d'activation du
+    Drive, un son désagréable sortait, **même sans lecture**. Reproduit
+    et mesuré au harnais (silence d'entrée, limiteur off) : activation
+    Drive à vide = pic **−19,3 dBFS** (thump audible), preset
+    Clean→Drive −21,9, SVT↔Bassman en Drive −33,8/−29,1, alors qu'un
+    changement de preset même ampli/Drive était déjà inaudible
+    (−135 dB, les lissages de pots suffisaient) et le PAD sans effet.
+    Causes : (a) le booléen DRIVE_ON basculait la saturation d'un bloc
+    à l'autre sans fondu, et la voie Drive n'était pas calculée en mode
+    Clean — ses HP de couplage, figés à 0, encaissaient le pas des
+    biais tanh à la réactivation (décroissance ~22 Hz audible) ;
+    (b) le changement de modèle sautait les paramètres d'étages
+    (gains/biais/makeup/HP) et remplaçait le tone stack d'un coup,
+    l'autre stack dépérissant en standby (condensateurs MNA figés).
+    Correctif : **les deux voies sont toujours calculées et fondues**
+    — mixes `smoothedDriveMix` (Clean↔Drive) et `smoothedAmpMix`
+    (SVT↔Bassman), lissés ~20 ms avec rampe **linéaire intra-bloc**,
+    appliqués aux cascades de préampli des deux modèles (états HP
+    séparés par modèle) et aux deux tone stacks (tampon temporaire,
+    `processBassmanStack` borné au nombre d'échantillons du bloc).
+    Au passage : présence/bright dédoublés (variable SVT gatée +
+    variable Bassman libre, les deux stacks étant toujours actifs),
+    fréquence du sélecteur médiums SVT lissée en continu (Hz), sag
+    dont la profondeur s'interpole entre modèles et se ponde par le
+    mix Drive (détecteur toujours actif). Mesures après correctif
+    (même harnais) : tous les scénarios ≤ **−120 dBFS** (plancher
+    numérique du silence ≈ −191 dB) — Drive on −136,9, SVT→Bassman
+    −127,0, Bassman→SVT −141,6. Régime établi **strictement
+    inchangé** : harnais niveaux identique à l'item 20 au centième
+    de dB (entrée standardisée et entrée très chaude + limiteur),
+    harnais presets utilisateur toujours vert. Coût CPU : ~2× le
+    préampli/tone-stack, négligeable devant l'oversampling ×4.
+    Binaire installé.
+
 ## Prochaine étape
 
 Les binaires des items 20 à 23 sont installés dans

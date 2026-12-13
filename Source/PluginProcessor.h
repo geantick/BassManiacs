@@ -129,13 +129,17 @@ double computeIrCompensationGain (const juce::File& file); // calibration passe-
     // coefficients appliqués : évite de recalculer les IIR à chaque bloc.
     float smoothedBass { 0.5f }, smoothedMid { 0.5f }, smoothedTreble { 0.5f };
     float lastAppliedBass { -1.0f }, lastAppliedMid { -1.0f }, lastAppliedTreble { -1.0f };
-    // Fondu des switches (0..1) et cache associé, comme les knobs de tone
+    // Fondu des switches (0..1) et cache associé, comme les knobs de tone.
+    // Presence/Bright existent en double (SVT gate par le modele, Bassman
+    // libre) car les deux stacks sont desormais toujours calcules et
+    // fondus (item 28, anti-clic au changement d'ampli).
     float smoothedUltraLo { 0.0f }, smoothedUltraHi { 0.0f }, smoothedPresence { 0.0f };
-    float smoothedBright { 0.0f }; // bright cap Bassman : dépend du niveau de Gain
+    float smoothedBright { 0.0f }; // bright cap vu par la chaine SVT (gate modele)
+    float smoothedPresenceBassman { 0.0f }, smoothedBrightBassman { 0.0f };
     float lastAppliedUltraLo { -1.0f }, lastAppliedUltraHi { -1.0f };
     float lastAppliedPresence { -1.0f }, lastAppliedBright { -1.0f };
-    bool lastAppliedAmpBassman { false };
-    int lastAppliedMidFreq { -1 };
+    float lastAppliedPresenceBassman { -1.0f }, lastAppliedBrightBassman { -1.0f };
+    float smoothedMidFreqHz { 800.0f }, lastAppliedMidFreqHz { -1.0f }; // selecteur mediums SVT lisse en frequence
     double lastToneStackSampleRate { 0.0 };
     bool toneStackIsInitialised { false };
     double smoothedGain { -1.0 };
@@ -143,9 +147,14 @@ double computeIrCompensationGain (const juce::File& file); // calibration passe-
     double smoothedPresetTrim { -1.0 }; // linéaire, trim interne du preset
 
     // Tier 2 : préampli multi-étages (HP de couplage 1 pôle entre étages)
-    // et sag d'alimentation (enveloppe des graves -> gain post-drive)
-    float hpXPrev[2][3] {}; // [canal][etage]
-    float hpYPrev[2][3] {};
+    // et sag d'alimentation (enveloppe des graves -> gain post-drive).
+    // Les deux modeles d'ampli sont toujours calcules et fondus
+    // (item 28) : etats HP separes par modele [modele][canal][etage].
+    float hpXPrev[2][2][3] {};
+    float hpYPrev[2][2][3] {};
+    double smoothedDriveMix { -1.0 }, driveMixPrevBlock { 0.0 }; // fondu Clean<->Drive
+    double smoothedAmpMix { -1.0 }, ampMixPrevBlock { 0.0 };     // fondu SVT(0)<->Bassman(1)
+    juce::AudioBuffer<float> bassmanTempBuffer; // copie pour le fondu des stacks
     float sagLp[2] {};
     float sagGainSmooth { 1.0f }, sagGainPrev { 1.0f };
 
@@ -174,7 +183,7 @@ double computeIrCompensationGain (const juce::File& file); // calibration passe-
 
     void updateToneStack();
     void updateBassmanStack(); // reconstruit la matrice MNA si les pots ont bougé
-    void processBassmanStack (juce::AudioBuffer<float>& buffer);
+    void processBassmanStack (juce::AudioBuffer<float>& buffer, int numSamplesToProcess);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BassmaniacsAudioProcessor)
 };

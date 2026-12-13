@@ -698,7 +698,7 @@ void BassmaniacsAudioProcessorEditor::paint (juce::Graphics& g)
     else
     {
         g.setFont (juce::FontOptions(15.0f));
-        knobLabelDy = -15;
+        knobLabelDy = -5; // descendus de 10 px (item 27) : trop hauts par rapport aux potards sur toutes les peaux
     }
     g.setColour (palette.labelText);
     g.drawText("GAIN", gainSlider.getX(), gainSlider.getY() + knobLabelDy, gainSlider.getWidth(), 20, juce::Justification::centred);

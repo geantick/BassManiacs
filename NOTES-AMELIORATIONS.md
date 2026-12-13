@@ -519,6 +519,14 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     capture Classic (TREBLE entier, aucun contact titre/labels/
     potards). Binaire installé par mv atomique.
 
+27. ✅ **Labels des potards descendus sur toutes les peaux (13/12)** :
+    retour utilisateur après l'item 26 — les labels étaient aussi un
+    peu trop hauts sur les autres thèmes. `knobLabelDy` des peaux non-
+    Classic passe de −15 à −5 (10 px plus bas, police 15 pt inchangée) :
+    plus près des potards, et sur Cabinet dégagés du logo script
+    (qui finit vers y≈36 éditeur). Classic inchangé (item 26).
+    Vérifié en captures Luxury et Cabinet. Binaire installé.
+
 ## Prochaine étape
 
 Les binaires des items 20 à 23 sont installés dans

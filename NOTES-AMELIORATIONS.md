@@ -638,6 +638,45 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
       au .gitignore. Paquet du 13/12 testé : archive vérifiée,
       standalone packagé lancé 8 s sans crash.
 
+31. ✅ **Noms génériques avant diffusion + page de démo en ligne
+    (13/12)** : les marques « SVT » (Ampeg) et « Bassman » (Fender)
+    posaient un risque de droits dès lors que le plugin/la page sont
+    publics et téléchargeables. En amont de la démo :
+    (a) libellés affichés génériques committés en `f8d3279` —
+    presets « Stack Growl/Sub », « Tweed Classic/Bright », bouton
+    « AMP: STACK/TWEED », peaux « Tweed » et « Noir » (indices et
+    sons inchangés) ;
+    (b) renommage complet Bassman → **Lowman** committé en
+    `2d67399` (variables, `update/processLowmanStack`, tampon,
+    champ de preset) **avec migration** de l'identifiant de paramètre
+    `AMP_BASSMAN` → `AMP_LOWMAN` à la restauration des sessions et
+    des presets utilisateur — les anciens fichiers continuent de
+    charger (vérifié au harnais : preset ancien format lu,
+    `AMP_LOWMAN`=1, Gain restauré). Le nom « Amp Model » affiché dans
+    les DAWs est inchangé ; les commentaires internes décrivent
+    toujours les circuits réels (référence nominative descriptive).
+    ⚠️ Un incident de renommage a été rattrapé dans la foulée :
+    le remplacement naïf « Bassman→Lowman » avait aussi touché
+    `Bassmaniacs…` (classe C++) en « Lowmaniacs… », restauré avant
+    build — vérifié par grep (plus aucun « bassman » hors
+    « Bassmaniacs » légitime).
+    (c) **Page de démo** (`tools/demo/`) : `render.cpp` (CLI de rendu
+    hors-ligne sur le vrai processeur, `--list-presets` JSON),
+    `build-renderer.sh`, `server.py` (stdlib uniquement : page,
+    `/api/presets`, `/api/render` JSON+base64 → wav, téléchargements
+    Linux, sémaphore 2 rendus, limites 32 Mo, temporaires nettoyés),
+    `index.html` (dépôt de fichier audio + IR optionnelle, preset,
+    potards en dB convertis en unités brutes, A/B original/traité,
+    téléchargement du rendu, boutons VST3/standalone — Windows/macOS
+    via `REPO_URL` à renseigner). Testée de bout en bout en local
+    (port 8931, 8765 étant déjà pris par KnobLab) : presets servis,
+    rendu POST identique au CLI direct (mean/max au dixième de dB),
+    téléchargement Linux OK, syntaxe JS vérifiée (node --check).
+    Aucune IR tierce embarquée (les IR sont fournies par le visiteur)
+    et disclaimer de marques en pied de page. Reste à héberger
+    (reverse-proxy HTTPS) et à brancher `REPO_URL` sur les Releases
+    du workflow CI.
+
 ## Prochaine étape
 
 Les binaires des items 20 à 29 sont installés dans

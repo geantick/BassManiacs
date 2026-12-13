@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BassManiacs — préampli basse (démo en ligne)</title>
+<style>
+  :root {
+    --bg: #171310; --panel: #241f18; --gold: #c9a227; --gold-light: #e8d18a;
+    --teal: #14665c; --text: #f0e8d8; --muted: #b8a888;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { text-align: center; padding: 28px 16px 8px; }
+  header img { width: 120px; height: 120px; border-radius: 12px; }
+  h1 { font-family: Georgia, "Times New Roman", serif; font-style: italic;
+       color: var(--gold-light); margin: 10px 0 4px; font-size: 2.2rem; }
+  .tagline { color: var(--muted); margin: 0; }
+  main { max-width: 880px; margin: 0 auto; padding: 16px; }
+  section { background: var(--panel); border: 1px solid #4a3b22; border-radius: 12px;
+            padding: 18px 20px; margin: 18px 0; }
+  h2 { color: var(--gold-light); margin-top: 0; font-size: 1.25rem; }
+  .downloads { display: flex; flex-wrap: wrap; gap: 10px; }
+  .btn { display: inline-block; background: var(--teal); color: var(--gold-light);
+         border: 1px solid var(--gold); border-radius: 8px; padding: 10px 16px;
+         text-decoration: none; font-weight: 600; cursor: pointer; }
+  .btn:hover { background: #1a7a6e; }
+  .btn.secondary { background: #171310; }
+  .btn[disabled] { opacity: .45; pointer-events: none; }
+  .note { color: var(--muted); font-size: .9rem; }
+  .row { display: flex; flex-wrap: wrap; gap: 18px; margin: 12px 0; }
+  .field { min-width: 220px; flex: 1; }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  input[type=file] { width: 100%; }
+  input[type=range] { width: 100%; accent-color: var(--gold); }
+  select, button.action { background: #171310; color: var(--text);
+      border: 1px solid var(--gold); border-radius: 6px; padding: 8px 10px; }
+  .sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 6px 22px; }
+  .slider label { display: flex; justify-content: space-between; }
+  .slider output { color: var(--gold-light); font-variant-numeric: tabular-nums; }
+  .checks { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 10px 0; }
+  .checks label { display: inline-flex; gap: 6px; align-items: center; font-weight: 400; }
+  #status { min-height: 1.4em; color: var(--gold-light); margin-top: 10px; }
+  audio { width: 100%; margin-top: 8px; }
+  .hidden { display: none; }
+  footer { color: var(--muted); font-size: .85rem; text-align: center; padding: 8px 16px 32px; }
+</style>
+</head>
+<body>
+<header>
+  <img src="/icon.png" alt="BassManiacs">
+  <h1>BassManiacs</h1>
+  <p class="tagline">Préampli basse — deux amplis légendaires recréés (Stack moderne &amp; Tweed vintage),
+     tone stacks authentiques, réponses d'impulsion. VST3 + standalone.</p>
+</header>
+
+<main>
+  <section>
+    <h2>Télécharger BassManiacs</h2>
+    <div class="downloads">
+      <a class="btn" href="/download/linux">Standalone Linux (.tar.xz)</a>
+      <a class="btn" href="/download/vst3-linux">VST3 Linux (.tar.xz)</a>
+      <a class="btn secondary" id="dl-windows" href="#">Windows</a>
+      <a class="btn secondary" id="dl-mac" href="#">macOS</a>
+    </div>
+    <p class="note">Linux : installez avec <code>./install.sh</code> (utilisateur, sans sudo).
+       Windows/macOS : builds GitHub Actions (voir le dépôt) — configurez <code>REPO_URL</code> dans cette page.</p>
+  </section>
+
+  <section>
+    <h2>Démo en ligne — essayez sur votre fichier</h2>
+    <p class="note">Déposez un fichier audio (basse de préférence), choisissez un preset,
+       réglez les potards, et BassManiacs le traite sur le serveur de démo.
+       Rendu hors-ligne : aucune latence, aucun fichier conservé après le rendu.</p>
+
+    <div class="row">
+      <div class="field">
+        <label for="audioFile">Votre fichier audio</label>
+        <input type="file" id="audioFile" accept=".wav,.aif,.aiff,.flac,audio/*">
+      </div>
+      <div class="field">
+        <label for="irFile">Réponse d'impulsion — optionnel (cabinet)</label>
+        <input type="file" id="irFile" accept=".wav,.aif,.aiff,.flac,audio/*">
+      </div>
+    </div>
+    <audio id="origPlayer" controls class="hidden"></audio>
+
+    <div class="row">
+      <div class="field">
+        <label for="preset">Preset d'usine</label>
+        <select id="preset"></select>
+      </div>
+      <div class="field">
+        <label for="ampSelect">Modèle d'ampli</label>
+        <select id="ampSelect">
+          <option value="0">Stack (moderne)</option>
+          <option value="1">Tweed (vintage)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="midFreq">Médiums (Stack)</label>
+        <select id="midFreq">
+          <option value="0">220 Hz</option><option value="1">450 Hz</option>
+          <option value="2" selected>800 Hz</option><option value="3">1.6 kHz</option>
+          <option value="4">3 kHz</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="sliders">
+      <div class="slider"><label>Gain <output id="o-gain"></output></label>
+        <input type="range" id="s-gain" min="-24" max="23.5" step="0.1"></div>
+      <div class="slider"><label>Bass <output id="o-bass"></output></label>
+        <input type="range" id="s-bass" min="-12" max="12" step="0.1"></div>
+      <div class="slider"><label>Mid <output id="o-mid"></output></label>
+        <input type="range" id="s-mid" min="-12" max="12" step="0.1"></div>
+      <div class="slider"><label>Treble <output id="o-treble"></output></label>
+        <input type="range" id="s-treble" min="-12" max="12" step="0.1"></div>
+      <div class="slider"><label>IR Level <output id="o-irgain"></output></label>
+        <input type="range" id="s-irgain" min="-24" max="24" step="0.1"></div>
+      <div class="slider"><label>Volume <output id="o-volume"></output></label>
+        <input type="range" id="s-volume" min="-60" max="0" step="0.1"></div>
+    </div>
+
+    <div class="checks">
+      <label><input type="checkbox" id="c-drive" checked> Drive</label>
+      <label><input type="checkbox" id="c-pad"> Pad −15 dB</label>
+      <label><input type="checkbox" id="c-limiter" checked> Limiteur</label>
+      <label><input type="checkbox" id="c-ultralo"> Ultra Lo</label>
+      <label><input type="checkbox" id="c-ultrahi"> Ultra Hi</label>
+      <label><input type="checkbox" id="c-presence"> Presence</label>
+      <label><input type="checkbox" id="c-bright"> Bright</label>
+    </div>
+
+    <button class="action btn" id="renderBtn" disabled>Traiter avec BassManiacs</button>
+    <div id="status"></div>
+
+    <div id="result" class="hidden">
+      <h2>Résultat</h2>
+      <div class="row">
+        <button class="action" id="abOrig">Écouter : original</button>
+        <button class="action" id="abProc">Écouter : traité</button>
+        <a class="btn secondary" id="dlResult" href="#" download="bassmaniacs-rendu.wav">Télécharger le rendu (.wav)</a>
+      </div>
+      <audio id="procPlayer" controls></audio>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Traitement hors-ligne sur le serveur de cette démo — aucun fichier n'est conservé.<br>
+  BassManiacs est un projet indépendant, sans affiliation avec Fender, Ampeg ni aucun autre constructeur ;
+  les marques citées dans la documentation appartiennent à leurs propriétaires respectifs.
+</footer>
+
+<script>
+"use strict";
+// URL du depot GitHub pour les liens Windows/macOS (releases) — a remplir apres publication.
+const REPO_URL = "";
+if (REPO_URL) {
+  document.getElementById("dl-windows").href = REPO_URL + "/releases";
+  document.getElementById("dl-mac").href = REPO_URL + "/releases";
+} else {
+  document.getElementById("dl-windows").removeAttribute("href");
+  document.getElementById("dl-windows").classList.add("secondary");
+  document.getElementById("dl-mac").removeAttribute("href");
+}
+
+const $ = (id) => document.getElementById(id);
+const dbToRawGain = (db) => Math.pow(10, db / 20) / 1.5;
+const rawToGainDb = (v) => 20 * Math.log10(Math.max(v, 1e-6) * 1.5);
+const toneDbToRaw = (db) => (db + 12) / 24;
+const toneRawToDb = (v) => v * 24 - 12;
+const volDbToRaw = (db) => db <= -59.9 ? 0 : Math.min(1, Math.pow(10, db / 20));
+const volRawToDb = (v) => v <= 0.001 ? -60 : 20 * Math.log10(v);
+const fmtDb = (v) => (v <= -59.9 ? "-inf" : v.toFixed(1)) + " dB";
+
+let presets = [];
+let origUrl = null, procUrl = null;
+
+function setSlider(id, outId, db) {
+  $(id).value = db;
+  $(outId).textContent = fmtDb(db);
+}
+function refreshOutputs() {
+  $("o-gain").textContent = fmtDb(+$("s-gain").value);
+  $("o-bass").textContent = fmtDb(+$("s-bass").value);
+  $("o-mid").textContent = fmtDb(+$("s-mid").value);
+  $("o-treble").textContent = fmtDb(+$("s-treble").value);
+  $("o-irgain").textContent = fmtDb(+$("s-irgain").value);
+  $("o-volume").textContent = fmtDb(+$("s-volume").value);
+}
+["s-gain","s-bass","s-mid","s-treble","s-irgain","s-volume"].forEach((id) =>
+  $(id).addEventListener("input", refreshOutputs));
+
+function applyPresetToUI(p) {
+  setSlider("s-gain", "o-gain", rawToGainDb(p.gain));
+  setSlider("s-bass", "o-bass", toneRawToDb(p.bass));
+  setSlider("s-mid", "o-mid", toneRawToDb(p.mid));
+  setSlider("s-treble", "o-treble", toneRawToDb(p.treble));
+  setSlider("s-volume", "o-volume", 0);
+  setSlider("s-irgain", "o-irgain", 0);
+  $("c-drive").checked = !!p.drive;
+  $("ampSelect").value = String(p.ampLowman);
+  $("midFreq").value = String(p.midFreq);
+  $("c-ultralo").checked = !!p.ultraLo;
+  $("c-ultrahi").checked = !!p.ultraHi;
+  $("c-presence").checked = !!p.presence;
+  $("c-bright").checked = !!p.bright;
+  refreshOutputs();
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error);
+    reader.onload = () => {
+      const bytes = new Uint8Array(reader.result);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 0x8000)
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      resolve(btoa(bin));
+    };
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+function currentSettings() {
+  return {
+    preset: +$("preset").value,
+    gain: dbToRawGain(+$("s-gain").value),
+    bass: toneDbToRaw(+$("s-bass").value),
+    mid: toneDbToRaw(+$("s-mid").value),
+    treble: toneDbToRaw(+$("s-treble").value),
+    volume: volDbToRaw(+$("s-volume").value),
+    irgain: +$("s-irgain").value,
+    drive: $("c-drive").checked ? 1 : 0,
+    ampLowman: +$("ampSelect").value,
+    pad: $("c-pad").checked ? 1 : 0,
+    limiter: $("c-limiter").checked ? 1 : 0,
+    ultraLo: $("c-ultralo").checked ? 1 : 0,
+    ultraHi: $("c-ultrahi").checked ? 1 : 0,
+    presence: $("c-presence").checked ? 1 : 0,
+    bright: $("c-bright").checked ? 1 : 0,
+    midFreq: +$("midFreq").value,
+  };
+}
+
+$("audioFile").addEventListener("change", () => {
+  const f = $("audioFile").files[0];
+  $("renderBtn").disabled = !f;
+  if (f) {
+    if (origUrl) URL.revokeObjectURL(origUrl);
+    origUrl = URL.createObjectURL(f);
+    const player = $("origPlayer");
+    player.src = origUrl;
+    player.classList.remove("hidden");
+  }
+});
+
+$("preset").addEventListener("change", () => {
+  const p = presets[+$("preset").value];
+  if (p) applyPresetToUI(p);
+});
+
+$("renderBtn").addEventListener("click", async () => {
+  const audioFile = $("audioFile").files[0];
+  if (!audioFile) return;
+  const status = $("status");
+  const btn = $("renderBtn");
+  btn.disabled = true;
+  status.textContent = "Rendu en cours sur le serveur…";
+  try {
+    const body = {
+      audio: { filename: audioFile.name, base64: await fileToBase64(audioFile) },
+      ir: null,
+      settings: currentSettings(),
+    };
+    const irFile = $("irFile").files[0];
+    if (irFile) body.ir = { filename: irFile.name, base64: await fileToBase64(irFile) };
+    const response = await fetch("/api/render", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      let msg = "Erreur serveur (" + response.status + ")";
+      try { msg = (await response.json()).error || msg; } catch (e) { /* garde msg */ }
+      throw new Error(msg);
+    }
+    if (procUrl) URL.revokeObjectURL(procUrl);
+    procUrl = URL.createObjectURL(await response.blob());
+    $("procPlayer").src = procUrl;
+    const dl = $("dlResult");
+    dl.href = procUrl;
+    dl.download = "bassmaniacs-rendu.wav";
+    $("result").classList.remove("hidden");
+    $("procPlayer").play();
+    status.textContent = "Rendu terminé — comparez original / traité, puis téléchargez le .wav.";
+  } catch (err) {
+    status.textContent = "Échec : " + err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("abOrig").addEventListener("click", () => { $("procPlayer").src = origUrl; $("procPlayer").play(); });
+$("abProc").addEventListener("click", () => { $("procPlayer").src = procUrl; $("procPlayer").play(); });
+
+fetch("/api/presets")
+  .then((r) => r.json())
+  .then((list) => {
+    presets = list;
+    const select = $("preset");
+    for (const p of list) {
+      const opt = document.createElement("option");
+      opt.value = p.index;
+      opt.textContent = p.name;
+      select.appendChild(opt);
+    }
+    const def = list[3] ? 3 : 0; // Modern Drive par defaut
+    select.value = String(def);
+    applyPresetToUI(list[def]);
+  })
+  .catch(() => { $("status").textContent = "Serveur de presets indisponible."; });
+refreshOutputs();
+</script>
+</body>
+</html>

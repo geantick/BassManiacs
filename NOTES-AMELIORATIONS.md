@@ -508,6 +508,17 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     Luxury : plus aucun chevauchement, Luxury inchangée. Installé
     par mv atomique (REAPER en cours : redémarrer pour charger).
 
+26. ✅ **Classic : gros labels conservés, baissés au-dessus des
+    potards (13/12)** : retour utilisateur sur l'item 25 — il préfère
+    les gros labels d'origine, juste descendus de quelques pixels
+    (« ils sont haut par rapport aux boutons »). En Classic : labels
+    en 20 pt Bold (à 26 pt, « TREBLE » débordait de sa colonne de
+    96 px et heurtait ses voisines) avec décalage dy=+2 (au lieu de
+    −15) — ils passent sous le titre et juste au-dessus des potards.
+    Les autres peaux gardent le 15 pt à dy=−15 inchangé. Vérifié en
+    capture Classic (TREBLE entier, aucun contact titre/labels/
+    potards). Binaire installé par mv atomique.
+
 ## Prochaine étape
 
 Les binaires des items 20 à 23 sont installés dans

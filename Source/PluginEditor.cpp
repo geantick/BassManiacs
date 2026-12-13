@@ -684,12 +684,23 @@ void BassmaniacsAudioProcessorEditor::paint (juce::Graphics& g)
 
     //=============texte des boutons=======
     // Police explicite indispensable (item 25) : en Classic, le titre
-    // ci-dessus laissait la police 22 pt Bold active et les labels des
-    // potards heritaient, immenses et superposes au titre. En Classic on
-    // descend aussi les labels de 8 px pour les degager du titre.
-    g.setFont (juce::FontOptions(15.0f));
+    // ci-dessus laissait sa police active et les labels des potards
+    // heritaient, immenses et superposes au titre. Retour utilisateur
+    // (item 26) : on garde de GROS labels en Classic (20 pt Bold — a
+    // 26 pt, "TREBLE" debordait de sa colonne), mais descendus juste
+    // au-dessus des potards pour degager le titre. Autres peaux : 15 pt.
+    int knobLabelDy;
+    if (palette.isClassic)
+    {
+        g.setFont (juce::FontOptions(20.0f).withStyle ("Bold"));
+        knobLabelDy = 2; // avant : -15 (colles au titre, trop haut par rapport aux potards)
+    }
+    else
+    {
+        g.setFont (juce::FontOptions(15.0f));
+        knobLabelDy = -15;
+    }
     g.setColour (palette.labelText);
-    const int knobLabelDy = palette.isClassic ? -7 : -15;
     g.drawText("GAIN", gainSlider.getX(), gainSlider.getY() + knobLabelDy, gainSlider.getWidth(), 20, juce::Justification::centred);
     g.drawText("BASS", bassSlider.getX(), bassSlider.getY() + knobLabelDy, bassSlider.getWidth(), 20, juce::Justification::centred);
     g.drawText("MID", midSlider.getX(), midSlider.getY() + knobLabelDy, midSlider.getWidth(), 20, juce::Justification::centred);

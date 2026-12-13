@@ -12,7 +12,9 @@ standalone (Linux/Windows/macOS via le workflow GitHub Actions).
 
 ## Lancer en local
 
-Prérequis : le build Projucer à jour (`BassManiacs.a`), Python 3.
+Prérequis : le build Projucer à jour (`BassManiacs.a`), Python 3,
+et `ffmpeg` pour les dépôts MP3/M4A/OGG (le moteur lit directement
+WAV/AIFF/FLAC ; le serveur transcode le reste en WAV avant rendu).
 
 ```bash
 ./build-renderer.sh     # construit bassmaniacs-render (moteur de rendu)

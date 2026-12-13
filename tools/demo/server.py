@@ -24,6 +24,7 @@ import io
 import json
 import os
 import queue
+import shutil
 import struct
 import subprocess
 import sys
@@ -80,9 +81,11 @@ class LiveSession:
         self.out_queue = queue.Queue(maxsize=2)
         self.tmpdir = None
         header = self.proc.stderr.readline()
-        if not header:
-            raise RuntimeError("le moteur de rendu n'a pas demarre (fichier illisible ?)")
-        meta = json.loads(header)
+        try:
+            meta = json.loads(header)
+        except Exception:
+            detail = header.decode(errors="replace").strip() or "demarrage impossible"
+            raise RuntimeError(f"moteur de rendu : {detail}")
         self.sample_rate = int(meta["sr"])
         self.total_samples = int(meta["samples"])
         self.start_sample = int(meta.get("start", 0))
@@ -124,6 +127,26 @@ class LiveSession:
                 self.proc.wait(timeout=2)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
+
+
+def write_upload(data: bytes, filename: str, directory: Path, stem: str) -> Path:
+    """Ecrit l'upload dans le dossier temporaire ; transcode via ffmpeg si le
+    format n'est pas lu directement par le moteur (wav/aif/aiff/flac) —
+    couvre mp3, m4a, ogg… (cas reel : fichier mp3 depose sur la page)."""
+    ext = Path(filename or "").suffix.lower()
+    src = directory / f"{stem}{ext or '.bin'}"
+    src.write_bytes(data)
+    if ext in {".wav", ".aif", ".aiff", ".flac"}:
+        return src
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        raise ValueError(f"format {ext or 'inconnu'} non pris en charge (convertir en WAV ; ffmpeg absent du serveur)")
+    out = directory / f"{stem}.wav"
+    done = subprocess.run([ffmpeg, "-y", "-v", "error", "-i", str(src), str(out)],
+                          capture_output=True, text=True, timeout=180)
+    if done.returncode != 0 or not out.exists():
+        raise ValueError(f"format audio non pris en charge : {filename}")
+    return out
 
 
 def load_presets():
@@ -211,8 +234,7 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 settings = payload.get("settings") or {}
                 tmpdir = tempfile.TemporaryDirectory(prefix="bassmaniacs-live-")
-                in_path = Path(tmpdir.name) / "input.wav"
-                in_path.write_bytes(audio_bytes)
+                in_path = write_upload(audio_bytes, audio.get("filename", ""), Path(tmpdir.name), "input")
                 cmd = [str(RENDERER), "--stream", "--input", str(in_path)]
                 for key, flag in SETTING_FLAGS.items():
                     if key in settings and settings[key] is not None:
@@ -223,8 +245,7 @@ class Handler(BaseHTTPRequestHandler):
                         tmpdir.cleanup()
                         self.send_json({"error": "IR invalide ou trop volumineuse"}, 400)
                         return
-                    ir_path = Path(tmpdir.name) / "ir.wav"
-                    ir_path.write_bytes(ir_bytes)
+                    ir_path = write_upload(ir_bytes, payload["ir"].get("filename", ""), Path(tmpdir.name), "ir")
                     cmd += ["--ir", str(ir_path)]
                 offset_sec = float(payload.get("offsetSec") or 0.0)
                 cmd += ["--start-sec", repr(offset_sec)]
@@ -327,16 +348,14 @@ class Handler(BaseHTTPRequestHandler):
             settings = payload.get("settings") or {}
 
             with tempfile.TemporaryDirectory(prefix="bassmaniacs-demo-") as td:
-                in_path = Path(td) / "input.wav"
-                in_path.write_bytes(audio_bytes)
+                in_path = write_upload(audio_bytes, audio.get("filename", ""), Path(td), "input")
                 out_path = Path(td) / "output.wav"
                 cmd = [str(RENDERER), "--input", str(in_path), "--output", str(out_path)]
                 for key, flag in SETTING_FLAGS.items():
                     if key in settings and settings[key] is not None:
                         cmd += [flag, repr(float(settings[key]))]
                 if ir_bytes:
-                    ir_path = Path(td) / "ir.wav"
-                    ir_path.write_bytes(ir_bytes)
+                    ir_path = write_upload(ir_bytes, (payload.get("ir") or {}).get("filename", ""), Path(td), "ir")
                     cmd += ["--ir", str(ir_path)]
 
                 with render_semaphore:

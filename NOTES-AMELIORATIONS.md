@@ -723,6 +723,20 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     socket après resserrage : ~7 ms (le reste est la latence de
     sortie du navigateur/appareil, inhérente au live navigateur).
 
+34. ✅ **Dépôts MP3 sur la démo : transcodage serveur (13/12)** :
+    retour utilisateur — l'écoute live échouait sur un fichier
+    `.mp3` (« Expecting value: line 1 column 1 »). Cause : JUCE ne
+    lit pas le MP3 par défaut (`registerBasicFormats` = WAV/AIFF/
+    FLAC, MP3 derrière `JUCE_USE_MP3AUDIOFORMAT` avec son disclaimer
+    brevets) — le moteur refusait le fichier et le serveur lui-même
+    transformait le stderr du moteur en erreur JSON cryptique.
+    Correctif : le serveur transcode tout dépôt non-WAV/AIFF/FLAC
+    en WAV via `ffmpeg` avant le moteur (rendu fichier **et** live,
+    audio comme IR), et les échecs de démarrage du moteur remontent
+    désormais leur vraie raison. Vérifié de bout en bout avec un
+    MP3 + l'IR EBS 410 : session live OK (flux cadencé), rendu
+    fichier OK (niveau au dixième de dB près de la référence WAV).
+
 ## Prochaine étape
 
 Les binaires des items 20 à 29 sont installés dans

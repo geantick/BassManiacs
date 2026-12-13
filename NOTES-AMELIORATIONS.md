@@ -777,6 +777,27 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     doit valider macOS — surveiller d'éventuelles erreurs NEON
     suivantes dans les TU non encore compilés au moment de l'arrêt.
 
+37. ✅ **Version 1.2.0 + Release GitHub automatisée (13/12)** : bump
+    1.1.0 → 1.2.0 via Projucer (`--set-version` + `--resave` :
+    chaînes de version dans les 3 exporters + `JuceHeader.h`/
+    `JucePluginDefines.h`, `BinaryData` restauré depuis HEAD —
+    reformatage seul, données identiques, comme à l'item 19) et
+    `CMakeLists.txt` aligné. Le workflow gagne un job **Release**
+    (sur tag `v*`, après les builds) qui package chaque OS en un zip
+    (standalone + VST3, retrouves par `find` dans les artefacts pour
+    tolérer leur structure d'arborescence) + `SHA256SUMS.txt`, puis
+    publie via `softprops/action-gh-release` (notes générées).
+    La page de démo pointe ses boutons sur les assets de la release
+    `v1.2.0` quand aucun serveur de démo n'est configuré
+    (`REPO_URL=https://github.com/geantick/BassManiacs`).
+    ⚠️ Incident rattrapé par capture : le remplacement global
+    « BASSMAN→LOWMAN » de l'item 31 avait aussi frappé le titre
+    Classic « BASSMANIACS » → « LOWMANIACS » (aperçu en capture
+    offscreen de la peau Classic) ; restauré et revérifié avant
+    tag. Le label de version v1.2.0 s'affiche dans l'éditeur.
+    Tag `v1.2.0` poussé avec master via SSH (la clé de l'utilisateur
+    sur cette machine) ; le run résultant produit la Release.
+
 ## Prochaine étape
 
 Les binaires des items 20 à 29 sont installés dans

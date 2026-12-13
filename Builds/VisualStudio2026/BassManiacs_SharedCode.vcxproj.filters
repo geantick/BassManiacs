@@ -7934,6 +7934,9 @@
     <None Include="..\..\Source\background.png">
       <Filter>BassManiacs</Filter>
     </None>
+    <None Include="..\..\Source\background-cabinet.png">
+      <Filter>BassManiacs</Filter>
+    </None>
     <None Include="C:\JUCE\modules\juce_audio_devices\native\asio\LICENSE.txt">
       <Filter>JUCE Modules\juce_audio_devices\native\asio</Filter>
     </None>

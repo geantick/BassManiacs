@@ -8,7 +8,7 @@
 # en local, eviter le telechargement avec
 #   -DFETCHCONTENT_SOURCE_DIR_JUCE=/chemin/vers/JUCE
 cmake_minimum_required(VERSION 3.22)
-project(BassManiacs VERSION 1.1.0 LANGUAGES C CXX)
+project(BassManiacs VERSION 1.2.0 LANGUAGES C CXX)
 
 include(FetchContent)
 FetchContent_Declare(JUCE

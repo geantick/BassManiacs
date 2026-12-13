@@ -679,7 +679,7 @@ void BassmaniacsAudioProcessorEditor::paint (juce::Graphics& g)
         // Titre Classic legerement plus petit et decale a droite (item 25) :
         // a 26 pt centres, il mordait sur le bouton preset ">" a gauche.
         g.setFont (juce::FontOptions(22.0f).withStyle("Bold"));
-        g.drawText ("LOWMANIACS", 24, 8, getWidth() - 48, 34, juce::Justification::centred);
+        g.drawText ("BASSMANIACS", 24, 8, getWidth() - 48, 34, juce::Justification::centred);
     }
 
     //=============texte des boutons=======

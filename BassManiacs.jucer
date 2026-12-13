@@ -2,7 +2,7 @@
 
 <JUCERPROJECT id="ru2kX9" name="BassManiacs" projectType="audioplug" useAppConfig="0"
               addUsingNamespaceToJuceHeader="0" jucerFormatVersion="1" companyName="Geantick"
-              companyCopyright="R" version="1.1.0">
+              companyCopyright="R" version="1.2.0">
   <MAINGROUP id="Z7rnKw" name="BassManiacs">
     <GROUP id="{BA197C8D-3351-186F-A524-3D3CB6A240D0}" name="Source">
       <FILE id="vjNea0" name="bassmaniacs.png" compile="0" resource="1" file="Source/bassmaniacs.png"/>

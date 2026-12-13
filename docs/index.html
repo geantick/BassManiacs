@@ -65,7 +65,7 @@
       <a class="btn secondary" id="dl-mac" href="#">macOS</a>
     </div>
     <p class="note">Linux : installez avec <code>./install.sh</code> (utilisateur, sans sudo).
-       Windows/macOS : builds GitHub Actions (voir le dépôt) — configurez <code>REPO_URL</code> dans cette page.</p>
+       Windows/macOS : releases GitHub ci-dessus (builds non signés : sur macOS, « clic droit → Ouvrir » au premier lancement).</p>
   </section>
 
   <section>
@@ -166,16 +166,14 @@
 
 <script>
 "use strict";
-// URL du depot GitHub pour les liens Windows/macOS (releases) — a remplir apres publication.
-const REPO_URL = "";
-if (REPO_URL) {
-  document.getElementById("dl-windows").href = REPO_URL + "/releases";
-  document.getElementById("dl-mac").href = REPO_URL + "/releases";
-} else {
-  document.getElementById("dl-windows").removeAttribute("href");
-  document.getElementById("dl-windows").classList.add("secondary");
-  document.getElementById("dl-mac").removeAttribute("href");
-}
+// Depot GitHub et assets de la release courante (job Release du workflow,
+// declenche par les tags v*) — liens directs utilises quand la page est
+// servie en statique (GitHub Pages, sans serveur de demo derriere).
+const REPO_URL = "https://github.com/geantick/BassManiacs";
+const RELEASE_TAG = "v1.2.0";
+const RELEASE_BASE = REPO_URL + "/releases/download/" + RELEASE_TAG;
+document.getElementById("dl-windows").href = RELEASE_BASE + "/BassManiacs-1.2.0-windows-x86_64.zip";
+document.getElementById("dl-mac").href = RELEASE_BASE + "/BassManiacs-1.2.0-macos-universal.zip";
 
 // Base du serveur de rendu : meme origine par defaut ; sur une page statique
 // (GitHub Pages), passer ?api=https://<serveur-de-demo> une fois (memorise
@@ -183,7 +181,14 @@ if (REPO_URL) {
 const urlParams = new URLSearchParams(location.search);
 if (urlParams.get("api")) localStorage.setItem("bm_api", urlParams.get("api"));
 const API_BASE = (localStorage.getItem("bm_api") || "").replace(/\/$/, "");
-document.querySelectorAll('a[href^="/download/"]').forEach((a) => { a.href = API_BASE + a.getAttribute("href"); });
+const RELEASE_ASSETS = {
+  "/download/linux": "BassManiacs-1.2.0-linux-x86_64.zip",
+  "/download/vst3-linux": "BassManiacs-1.2.0-linux-x86_64.zip",
+};
+document.querySelectorAll('a[href^="/download/"]').forEach((a) => {
+  const p = a.getAttribute("href");
+  a.href = API_BASE ? API_BASE + p : RELEASE_BASE + "/" + RELEASE_ASSETS[p];
+});
 
 const $ = (id) => document.getElementById(id);
 const dbToRawGain = (db) => Math.pow(10, db / 20) / 1.5;

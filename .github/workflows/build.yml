@@ -48,3 +48,43 @@ jobs:
             build/BassManiacs_artefacts/Release/Standalone/**
             build/BassManiacs_artefacts/Release/VST3/**
           if-no-files-found: error
+
+  # Publie une Release GitHub avec un zip par OS quand un tag v* est pousse :
+  #   git tag v1.2.0 && git push origin master v1.2.0
+  release:
+    name: Release (tag v*)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download artefacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: BassManiacs-*
+          path: artifacts
+
+      - name: Package les artefacts par OS
+        run: |
+          set -euo pipefail
+          VER="${GITHUB_REF_NAME#v}"
+          mkdir -p release-assets
+          stage_zip() {
+            osdir="$1"; binname="$2"; zipname="$3"
+            rm -rf pkg; mkdir pkg
+            find "artifacts/$osdir" -name "$binname" -exec cp -R {} pkg/ \;
+            find "artifacts/$osdir" -type d -name "BassManiacs.vst3" -exec cp -R {} pkg/ \;
+            (cd pkg && zip -q -ry "../release-assets/$zipname" .)
+            echo "$zipname :"; (cd pkg && find . | sort)
+          }
+          stage_zip BassManiacs-ubuntu-22.04 BassManiacs "BassManiacs-$VER-linux-x86_64.zip"
+          stage_zip BassManiacs-windows-latest BassManiacs.exe "BassManiacs-$VER-windows-x86_64.zip"
+          stage_zip BassManiacs-macos-latest BassManiacs.app "BassManiacs-$VER-macos-universal.zip"
+          (cd release-assets && sha256sum *.zip > SHA256SUMS.txt && ls -lh)
+
+      - name: Publier la Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true

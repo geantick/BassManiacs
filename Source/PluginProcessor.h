@@ -143,8 +143,11 @@ double computeIrCompensationGain (const juce::File& file); // calibration passe-
     double lastToneStackSampleRate { 0.0 };
     bool toneStackIsInitialised { false };
     double smoothedGain { -1.0 };
+    double smoothedGainPrevBlock { -1.0 }; // valeur du bloc precedent (rampe intra-bloc, item 29)
     double smoothedIrGain { -1.0 }; // linéaire, inclut la compensation IR calibrée
+    double smoothedIrGainPrevBlock { -1.0 };
     double smoothedPresetTrim { -1.0 }; // linéaire, trim interne du preset
+    double prevFinalGain { -1.0 }; // VOLUME x trim du bloc precedent (rampe intra-bloc)
 
     // Tier 2 : préampli multi-étages (HP de couplage 1 pôle entre étages)
     // et sag d'alimentation (enveloppe des graves -> gain post-drive).
@@ -181,9 +184,9 @@ double computeIrCompensationGain (const juce::File& file); // calibration passe-
     float limiterGain { 1.0f };
     void processLimiter (juce::AudioBuffer<float>& buffer, bool enabled);
 
-    void updateToneStack();
+    void updateToneStack (int dtSamples); // dtSamples = pas du lissage (sous-blocs de 32 ech., item 29)
     void updateBassmanStack(); // reconstruit la matrice MNA si les pots ont bougé
-    void processBassmanStack (juce::AudioBuffer<float>& buffer, int numSamplesToProcess);
+    void processBassmanStack (juce::AudioBuffer<float>& buffer, int startSample, int numSamplesToProcess);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BassmaniacsAudioProcessor)
 };

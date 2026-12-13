@@ -313,7 +313,7 @@ void BassmaniacsAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
     if (auto roll = juce::dsp::IIR::Coefficients<float>::makeHighShelf (sampleRate, 6500.0f, 0.7f, juce::Decibels::decibelsToGain (-6.0f)))
         *cabFallbackChain.get<2>().state = *roll;
 
-    updateToneStack();
+    updateToneStack (samplesPerBlock);
 }
 
 void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
@@ -355,7 +355,9 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         inputPeak.store (peak, std::memory_order_relaxed);
     }
 
-    updateToneStack();
+    // (updateToneStack n'est plus appele ici : il tourne par sous-blocs de
+    // 32 echantillons dans la section EQ, item 29 — coefficients mis a jour
+    // en petits pas plutot qu'en une marche par bloc.)
 
     // 2. RÉCUPÉRATION UNIQUE DES PARAMÈTRES (Pas de redéfinition ici)
     const bool ampBassman = apvts.getRawParameterValue("AMP_BASSMAN")->load() > 0.5f;
@@ -366,9 +368,15 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     const bool driveOn = apvts.getRawParameterValue("DRIVE_ON")->load() > 0.5f;
     const bool limiterOn = apvts.getRawParameterValue("LIMITER_ON")->load() > 0.5f;
 
-    // Lissage du gain sur ~20 ms (anti-zipper quand on tourne le knob)
+    // Lissage du gain sur ~20 ms (anti-zipper quand on tourne le knob).
+    // La valeur lisee est ensuite rampee echantillon par echantillon dans
+    // le bloc sur-echantillonne (item 29) : constante par bloc, elle
+    // creait un saut de forme d'onde a chaque frontiere de bloc en lecture.
     if (smoothedGain < 0.0)
+    {
         smoothedGain = gainRaw;
+        smoothedGainPrevBlock = gainRaw;
+    }
     else if (auto sr = getSampleRate(); sr > 0.0)
     {
         const auto alpha = 1.0 - std::exp (-(double) std::max (1, getBlockSize()) / (0.02 * sr));
@@ -385,7 +393,10 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     // Lissage ~20 ms comme le gain de saturation.
     const double irGainTarget = (double) juce::Decibels::decibelsToGain (irGainDb) * irCompensationGain.load();
     if (smoothedIrGain < 0.0)
+    {
         smoothedIrGain = irGainTarget;
+        smoothedIrGainPrevBlock = irGainTarget;
+    }
     else if (auto sr = getSampleRate(); sr > 0.0)
     {
         const auto alpha = 1.0 - std::exp (-(double) std::max (1, getBlockSize()) / (0.02 * sr));
@@ -434,7 +445,10 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     juce::dsp::AudioBlock<float> block(buffer);
     auto upBlock = oversampling.processSamplesUp (block);
 
-    const float gainFactor = static_cast<float> (smoothedGain) * 1.5f;
+    // Facteur de gain rampe intra-bloc (item 29) : prev (fin du bloc
+    // precedent) -> courant, en smoothstep sur les upSamples du bloc.
+    const float gainFactorPrev = static_cast<float> (smoothedGainPrevBlock) * 1.5f;
+    const float gainFactorCurr = static_cast<float> (smoothedGain) * 1.5f;
 
     // Tier 2 — préampli multi-étages : 3 tanh biaisés séparés par des HP de
     // couplage 1 pôle (le HP bloque le DC du biais entre étages et crée
@@ -455,19 +469,27 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
                            / ((float) getSampleRate() * oversampling.getOversamplingFactor()));
 
     const auto upSamples = (float) juce::jmax<size_t> (upBlock.getNumSamples(), 1);
-    const float driveMixStep = (float) ((smoothedDriveMix - driveMixPrevBlock) / upSamples);
-    const float ampMixStep = (float) ((smoothedAmpMix - ampMixPrevBlock) / upSamples);
+    const float driveMixPrev = (float) driveMixPrevBlock;
+    const float driveMixCurr = (float) smoothedDriveMix;
+    const float ampMixPrev = (float) ampMixPrevBlock;
+    const float ampMixCurr = (float) smoothedAmpMix;
+    const float rampInv = 1.0f / upSamples;
 
     for (size_t ch = 0; ch < upBlock.getNumChannels(); ++ch)
     {
         float* data = upBlock.getChannelPointer(ch);
         const int chan = (int) juce::jmin<size_t> (ch, 1);
-        float driveMix = (float) driveMixPrevBlock;
-        float ampMix = (float) ampMixPrevBlock;
+        float rampT = 0.0f;
 
         for (size_t s = 0; s < upBlock.getNumSamples(); ++s)
         {
-            // On utilise un multiplicateur de 1.5f pour bien entendre la saturation
+            // Rampe en smoothstep (item 29) : derivee nulle aux deux bouts
+            // de chaque segment de bloc, donc aucun raccord anguleux aux
+            // frontieres. On utilise un multiplicateur de 1.5f pour bien
+            // entendre la saturation.
+            rampT = juce::jmin (1.0f, rampT + rampInv);
+            const float rampSmooth = rampT * rampT * (3.0f - 2.0f * rampT);
+            const float gainFactor = gainFactorPrev + (gainFactorCurr - gainFactorPrev) * rampSmooth;
             const float inputSignal = data[s] * gainFactor;
 
             // Mode Clean : linéaire sous le genou (0.8), soft-knee tanh
@@ -501,8 +523,8 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
                 driveModel[m] = v * driveMakeup[m];
             }
 
-            driveMix = juce::jlimit (0.0f, 1.0f, driveMix + driveMixStep);
-            ampMix = juce::jlimit (0.0f, 1.0f, ampMix + ampMixStep);
+            const float driveMix = driveMixPrev + (driveMixCurr - driveMixPrev) * rampSmooth;
+            const float ampMix = ampMixPrev + (ampMixCurr - ampMixPrev) * rampSmooth;
             const float driveSample = driveModel[0] * (1.0f - ampMix) + driveModel[1] * ampMix;
             data[s] = cleanSample * (1.0f - driveMix) + driveSample * driveMix;
         }
@@ -549,7 +571,11 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         sagGainPrev = sagGainSmooth;
         sagGainSmooth += (sagTarget - sagGainSmooth) * alpha;
 
-        if (sagGainPrev != sagGainSmooth)
+        // Gain du sag applique a CHAQUE bloc, meme constant (item 29) :
+        // l'ancien saut conditionnel ("seulement s'il a bouge") passait le
+        // signal a l'unite des que le gain convergeait en float, puis le
+        // reappliquait au bloc suivant = marche de niveau audible en
+        // lecture (saut mesure a la frontiere, retarde du lookahead).
         {
             const float inc = (sagGainSmooth - sagGainPrev) / (float) juce::jmax (1, numSamples);
             for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
@@ -569,67 +595,119 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     juce::dsp::ProcessContextReplacing<float> context(block);
 
     // Tone stacks SVT (biquads) et Bassman (FMV MNA + Presence/Bright)
-    // TOUJOURS calcules et fondus par le mix d'ampli (item 28) : aucun
-    // etat (condensateurs MNA, filtres) ne deperit pendant que l'autre
-    // modele joue, et le changement de modele est un fondu ~20 ms au
-    // lieu d'un saut de coefficients/coeur de stack.
+    // TOUJOURS calcules et fondus par le mix d'ampli (item 28), et mis a
+    // jour par sous-blocs de 32 echantillons (item 29) : les coefficients
+    // (pots lisses, selecteur mediums, gates Ultra/Presence) avancent en
+    // petits pas plutot qu'en une marche par bloc - les sauts de
+    // coefficients cliquaient en lecture (Treble x13,6 mesure en premier
+    // bloc). Une premiere tentative de fondu ancien/nouveau coefficients
+    // a ete retiree : les etats des filtres JUCE sont partages entre les
+    // deux passes et la passe "anciens coefficients" polluait
+    // l'historique du filtre (x77 mesure sur Bass).
     if (bassmanTempBuffer.getNumSamples() >= numSamples
         && bassmanTempBuffer.getNumChannels() >= buffer.getNumChannels()
         && buffer.getNumChannels() > 0)
     {
-        // Copie d'entree pour la voie Bassman (premier plan : SVT)
         for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
             bassmanTempBuffer.copyFrom (ch, 0, buffer, ch, 0, numSamples);
 
-        toneStackChain.process (context);
+        const int subBlockSize = 32;
+        const float ampMixPrevF = (float) ampMixPrevBlock;
+        const float ampMixCurrF = (float) smoothedAmpMix;
 
-        auto tempBlock = juce::dsp::AudioBlock<float> (bassmanTempBuffer).getSubBlock (0, (size_t) numSamples);
-        juce::dsp::ProcessContextReplacing<float> tempContext (tempBlock);
-        processBassmanStack (bassmanTempBuffer, numSamples);
-        presenceFilter.process (tempContext);
-        brightFilter.process (tempContext);
-
-        // Fondu intra-bloc SVT(1-m) + Bassman(m), m : ampMixPrevBlock -> smoothedAmpMix
-        const float ampStep = (float) ((smoothedAmpMix - ampMixPrevBlock) / (double) juce::jmax (1, numSamples));
-        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+        for (int start = 0; start < numSamples; start += subBlockSize)
         {
-            auto* mainData = buffer.getWritePointer (ch);
-            const auto* tempData = bassmanTempBuffer.getReadPointer (ch);
-            float m = (float) ampMixPrevBlock;
-            for (int s = 0; s < numSamples; ++s)
+            const int sub = juce::jmin (subBlockSize, numSamples - start);
+            updateToneStack (sub);
+
             {
-                m = juce::jlimit (0.0f, 1.0f, m + ampStep);
-                mainData[s] = mainData[s] * (1.0f - m) + tempData[s] * m;
+                auto mainSub = juce::dsp::AudioBlock<float> (buffer).getSubBlock ((size_t) start, (size_t) sub);
+                juce::dsp::ProcessContextReplacing<float> subContext (mainSub);
+                toneStackChain.process (subContext);
+            }
+            processBassmanStack (bassmanTempBuffer, start, sub);
+            {
+                auto tempSub = juce::dsp::AudioBlock<float> (bassmanTempBuffer).getSubBlock ((size_t) start, (size_t) sub);
+                juce::dsp::ProcessContextReplacing<float> tempContext (tempSub);
+                presenceFilter.process (tempContext);
+                brightFilter.process (tempContext);
+            }
+
+            for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+            {
+                auto* mainData = buffer.getWritePointer (ch);
+                const auto* tempData = bassmanTempBuffer.getReadPointer (ch);
+                for (int s2 = start; s2 < start + sub; ++s2)
+                {
+                    const float t = (float) (s2 + 1) / (float) juce::jmax (1, numSamples);
+                    const float ts = t * t * (3.0f - 2.0f * t);
+                    const float ampMix = ampMixPrevF + (ampMixCurrF - ampMixPrevF) * ts;
+                    mainData[s2] = mainData[s2] * (1.0f - ampMix) + tempData[s2] * ampMix;
+                }
             }
         }
     }
     else if (ampBassman)
     {
         // Repli (bloc plus grand que prepareToPlay) : ancien comportement
-        processBassmanStack (buffer, numSamples);
+        updateToneStack (numSamples);
+        processBassmanStack (buffer, 0, numSamples);
         presenceFilter.process (context);
         brightFilter.process (context);
     }
     else
     {
+        updateToneStack (numSamples);
         toneStackChain.process (context);
     }
     ampMixPrevBlock = smoothedAmpMix;
     driveMixPrevBlock = smoothedDriveMix;
+    smoothedGainPrevBlock = smoothedGain;
 
     if (irIsLoaded.load())
     {
         cabinetSim.process(context);
-        buffer.applyGain(static_cast<float>(smoothedIrGain));
+        // Gain IR rampe intra-bloc en smoothstep (item 29), comme le gain d'entree
+        const float irPrevF = (float) smoothedIrGainPrevBlock;
+        const float irCurrF = (float) smoothedIrGain;
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+        {
+            auto* d = buffer.getWritePointer (ch);
+            for (int s = 0; s < numSamples; ++s)
+            {
+                const float t = (float) (s + 1) / (float) juce::jmax (1, numSamples);
+                const float ts = t * t * (3.0f - 2.0f * t);
+                d[s] *= irPrevF + (irCurrF - irPrevF) * ts;
+            }
+        }
     }
     else
     {
         // Aucune IR : cab de secours plutôt que le préampli sec en direct
         cabFallbackChain.process(context);
     }
+    smoothedIrGainPrevBlock = smoothedIrGain;
 
-    // 5. VOLUME FINAL (x trim interne du preset)
-    buffer.applyGain(static_cast<float>(volRaw * smoothedPresetTrim));
+    // 5. VOLUME FINAL (x trim interne du preset), rampe intra-bloc (item 29) :
+    // un changement de preset ou un tour de knob de volume ne doit jamais
+    // appliquer son nouveau gain en marche d'escalier d'un bloc a l'autre.
+    {
+        const double finalTarget = (double) volRaw * smoothedPresetTrim;
+        const double finalPrev = prevFinalGain < 0.0 ? finalTarget : prevFinalGain;
+        const float finalPrevF = (float) finalPrev;
+        const float finalCurrF = (float) finalTarget;
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+        {
+            auto* d = buffer.getWritePointer (ch);
+            for (int s = 0; s < numSamples; ++s)
+            {
+                const float t = (float) (s + 1) / (float) juce::jmax (1, numSamples);
+                const float ts = t * t * (3.0f - 2.0f * t);
+                d[s] *= finalPrevF + (finalCurrF - finalPrevF) * ts;
+            }
+        }
+        prevFinalGain = finalTarget;
+    }
 
     // 6. LIMITER DE SÉCURITÉ (dernier maillon : protège aussi après le Volume)
     processLimiter (buffer, limiterOn);
@@ -736,6 +814,7 @@ void BassmaniacsAudioProcessor::updateBassmanStack()
 
     double inv[7][7] {};
     if (! invert7x7 (G, inv)) return;
+
     for (int i = 0; i < 7; ++i)
         for (int j = 0; j < 7; ++j)
             mnaInv[i][j] = inv[i][j];
@@ -753,7 +832,7 @@ void BassmaniacsAudioProcessor::updateBassmanStack()
     mnaReady = true;
 }
 
-void BassmaniacsAudioProcessor::processBassmanStack (juce::AudioBuffer<float>& buffer, int numSamplesToProcess)
+void BassmaniacsAudioProcessor::processBassmanStack (juce::AudioBuffer<float>& buffer, int startSample, int numSamplesToProcess)
 {
     if (! mnaReady) return;
 
@@ -770,7 +849,7 @@ void BassmaniacsAudioProcessor::processBassmanStack (juce::AudioBuffer<float>& b
         auto* d = buffer.getWritePointer (ch);
         auto& caps = manCapStates[juce::jmin (ch, 1)];
 
-        for (int s = 0; s < numSamplesToProcess; ++s)
+        for (int s = startSample; s < startSample + numSamplesToProcess; ++s)
         {
             double rhs[7] {};
             rhs[0] = d[s] * rinG; // source idéale derrière Rin
@@ -799,7 +878,7 @@ void BassmaniacsAudioProcessor::processBassmanStack (juce::AudioBuffer<float>& b
     }
 }
 
-void BassmaniacsAudioProcessor::updateToneStack()
+void BassmaniacsAudioProcessor::updateToneStack (int dtSamples)
 {
     auto sRate = getSampleRate();
     if (sRate <= 0.0) return;
@@ -845,7 +924,7 @@ void BassmaniacsAudioProcessor::updateToneStack()
     }
     else
     {
-        const auto alpha = 1.0f - std::exp (-(float) std::max (1, getBlockSize()) / (0.02f * (float) sRate));
+        const auto alpha = 1.0f - std::exp (-(float) std::max (1, dtSamples) / (0.02f * (float) sRate));
         smoothedBass   += (bVal - smoothedBass)   * alpha;
         smoothedMid    += (mVal - smoothedMid)    * alpha;
         smoothedTreble += (tVal - smoothedTreble) * alpha;

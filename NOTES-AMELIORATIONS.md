@@ -562,9 +562,53 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     préampli/tone-stack, négligeable devant l'oversampling ×4.
     Binaire installé.
 
+29. ✅ **Anti-clic en lecture : gains rampés, coefficients par
+    sous-blocs, et bug du sag corrigé (13/12)** : retour utilisateur
+    après l'item 28 — plus de clic à vide, mais il subsistait en
+    lecture. Harnais dédié (signal continu, saut max d'échantillon
+    après événement vs régime établi) : Gain ×33, presets ×24-27,
+    Treble ×14, UltraHi ×7, Drive off ×4,8, AMP ×11 en premier bloc.
+    Trois causes, trois correctifs :
+    (a) **Gains appliqués constants par bloc** (gain d'entrée préampli,
+    gain IR, volume×trim final) : chaque marche d'escalier entre blocs
+    est une discontinuité de forme d'onde en présence de signal.
+    Désormais rampés **échantillon par échantillon en smoothstep**
+    (dérivée nulle aux raccords) sur tout le bloc, comme les mixes
+    Drive/Ampli de l'item 28. Gain ×33→×1,5, Volume ×1,7→×0,6.
+    (b) **Sauts de coefficients des filtres** par bloc entier (pots
+    lissés en exponentielle ~20 ms : 41 % du trajet dès le premier
+    bloc de 512). Correctif retenu : `updateToneStack(dt)` appelé
+    **tous les 32 échantillons** dans la section EQ — les coefficients
+    des deux stacks avancent en petits pas (×~12 plus petits), aucun
+    état dupliqué. Une première tentative (fondu ancien/nouveau
+    coefficients sur tampons séparés) a été mesurée puis **retirée** :
+    les états des filtres JUCE sont partagés entre les deux passes, la
+    passe « anciens coefficients » polluait l'historique (Bass ×77 !).
+    Treble ×13,6→×1,4, UltraHi ×7,1→×0,9, presets même ampli →×0,9.
+    (c) **Bug du sag** (le vrai coupable des pics restants, localisé
+    par instrumentation temporaire : saut de +0,046 exactement une
+    latence de limiteur (96 éch.) après la frontière de bloc) : le
+    gain de sag n'était appliqué que si `sagGainPrev != sagGainSmooth`.
+    Dès que le gain convergeait en float (attaque rapide, cible
+    constante quand `amount` sature à 1), les blocs suivants passaient
+    le signal **à l'unité** au lieu de ×gainSag, puis le réappliquaient
+    dès que la cible bougeait — marche de niveau à chaque bascule
+    Drive/Ampli/preset, et même spontanée après ~200 ms de sceau
+    constant. Le gain du sag est maintenant appliqué **à chaque bloc**
+    (rampe constante quand il ne bouge pas). Résultats finaux au
+    harnais lecture : tous les scénarios ≤ ×2 du régime établi au
+    premier bloc (les ratios résiduels sont la pente naturelle de la
+    forme d'onde de destination pendant un fondu, pas des
+    discontinuités) ; à vide inchangé (≤ −134 dB) ; niveaux des
+    presets toujours identiques à l'item 20 au centième de dB
+    (le sag intermittent ne faussait pas la calibration : l'étape
+    « sauté » ne durait qu'un bloc avant réapplication... en moyenne
+    proche du régime correct). Instrumentation temporaire retirée.
+    Binaire installé.
+
 ## Prochaine étape
 
-Les binaires des items 20 à 23 sont installés dans
+Les binaires des items 20 à 29 sont installés dans
 `~/.vst3/BassManiacs.vst3/` (mv atomiques, sauvegardes
 `BassManiacs.so.bak-20261213-*`) : redémarrer REAPER pour charger
 la dernière version, puis **IR LVL ≈ 0 dB** (l'ancienne
@@ -580,8 +624,28 @@ Growl/Sub/Tweed/Bright, SAVE/LOAD PRESET). **Ré-écouter/re-voicer
 les presets Drive** après le préampli multi-étages + sag
 (item 14) et le tone stack Bassman réel (item 17) — le limiteur
 se déclenchant moins, le caractère peut s'ouvrir. Bump de version
-après validation (items 20 à 23).
+après validation (items 20 à 29).
 Pistes restantes : aucune du backlog d'origine — tout est fait
 (Tier 1 item 12, metering 13, Tier 2 items 14+17, presets 15/16/18,
-niveaux 20, bump 19). Restent les ajustements à l'écoute
-(re-voicing presets) et les idées neuves à inventer ensemble.
+niveaux 20, bump 19, anti-clics 28/29). Restent les ajustements à
+l'écoute (re-voicing presets) et les idées neuves à inventer ensemble.
+
+## Phases suivantes (demandées par l'utilisateur, 13/12)
+
+1. **Version standalone Linux / Windows / macOS** : le projet JUCE
+   génère déjà une cible Standalone (vérifiée en build Linux), mais
+   seuls l'exporter LinuxMakefile est exploitable ici. Pour Windows
+   (VS2026) et macOS (Xcode, signature/notarisation) il faudra soit
+   les machines/VM ad hoc, soit un workflow CI (GitHub Actions :
+   runners Windows/macOS buildant les exporters Projucer, artefacts
+   à valider — non encore mis en place : le dépôt n'a pas de remote
+   configuré). Le standalone Linux actuel embarque déjà l'éditeur
+   complet et la persistance d'état via `~/.config/BassManiacs.settings`.
+2. **Pédale d'effet hardware** : un Arduino seul est inadapté (pas de
+   DSP audio temps réel pour ce plugin). La voie réaliste est un
+   **Raspberry Pi 4/5** + interface audio (HAT I2S type HiFiBerry
+   DAC+ADC, ou interface USB class-compliant), Pi OS Lite, hôte audio
+   JACK/ALSA démarrant le plugin au boot (notre standalone VST3/standalone
+   ou un mini-hôte JUCE headless à écrire), footswitch(s) GPIO ou MIDI
+   pour bypass/preset suivant, latence visée < 10 ms. Détails (choix
+   de carte audio, boîtier, alimentation) à concevoir ensemble.

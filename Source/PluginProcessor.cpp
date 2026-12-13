@@ -953,7 +953,8 @@ void BassmaniacsAudioProcessor::getStateInformation (juce::MemoryBlock& destData
     xml->setAttribute ("currentPreset", currentPresetIndex);
     xml->setAttribute ("presetTrimDb", juce::Decibels::gainToDecibels (presetTrimGain.load()));
     xml->setAttribute ("currentUserPreset", currentUserPresetName);
-    xml->setAttribute ("luxurySkin", luxurySkin ? 1 : 0);
+    xml->setAttribute ("luxurySkin", skinIndex == 1 ? 1 : 0); // compat anciens chargements
+    xml->setAttribute ("skinIndex", skinIndex);
     copyXmlToBinary (*xml, destData);
 }
 
@@ -977,7 +978,10 @@ void BassmaniacsAudioProcessor::setStateInformation (const void* data, int sizeI
             else
                 presetTrimGain.store (1.0f);
             currentUserPresetName = xmlState->getStringAttribute ("currentUserPreset");
-            luxurySkin = xmlState->getIntAttribute ("luxurySkin", 0) != 0;
+            // Peau : skinIndex prime, sinon ancien booleen luxurySkin
+            skinIndex = xmlState->hasAttribute ("skinIndex")
+                            ? juce::jlimit (0, numSkins - 1, xmlState->getIntAttribute ("skinIndex", 0))
+                            : (xmlState->getIntAttribute ("luxurySkin", 0) != 0 ? 1 : 0);
 
             const juce::File restoredIR (xmlState->getStringAttribute ("currentIRFile"));
             if (restoredIR.existsAsFile())

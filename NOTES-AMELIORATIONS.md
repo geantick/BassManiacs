@@ -434,23 +434,52 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     utilisateur par le seul cycle (nom + Gain restaurés), boucle
     dernier → premier, suppression retirée du cycle — tous OK.
 
+23. ✅ **Six peaux : Classic, Luxury, Steampunk, Thrash, Fender, Ampeg
+    (13/12)** : le bouton STYLE devient un cycleur de peaux (nom court
+    de la peau active affiché sur le bouton + tooltip). Le booléen
+    `luxurySkin` devient un index `skinIndex` persisté en session
+    (attribut `skinIndex`, repli sur l'ancien booléen pour les
+    sessions antérieures ; `get/setLuxurySkin()` conservés en
+    compatibilité). Architecture : une `SkinPalette` par peau
+    (panneau/accent/losanges du fond, bague/corps/capuchon des
+    potards, dégradés et textes des boutons, couleur des labels et
+    des textboxes) consommée par `CustomKnob`, `paint()` et
+    `updateSkinColours()`. Le fond des peaux non-Luxury est le même
+    `background.png` **recoloré à la volée** (`makeSkinBackground`,
+    mis en cache par peau) : classification des pixels du fond
+    d'origine (doré → accent interpolé selon la luminance, sarcelle
+    → couleur des losanges, panneau sombre → dégradé panneau, gris
+    clairs → inchangés teintés). Piège vu en capture : les pixels du
+    panneau ont une faible saturation et tombaient dans la branche
+    « gris neutres » — la branche panneau doit tester la luminance
+    (< 95) AVANT les gris, sinon Fender reste sombre. Palettes :
+    Steampunk cuivre/brun patiné, Thrash noir/rouge sang (potards
+    rouges), Fender tweed clair (panneau tan, textes sombres,
+    textboxes crème), Ampeg noir/argent (losanges bleus). Luxury
+    inchangée (fond d'origine sans recoloration), Classic inchangée
+    (V4). Vérifié par captures offscreen des 6 peaux (toutes
+    lisibles, Fender comprise) et harnais presets utilisateur
+    toujours vert. Binaire installé (REAPER arrêté).
+
 ## Prochaine étape
 
-Les binaires des items 20 et 21 sont installés dans
+Les binaires des items 20 à 23 sont installés dans
 `~/.vst3/BassManiacs.vst3/` (mv atomiques, sauvegardes
 `BassManiacs.so.bak-20261213-*`) : redémarrer REAPER pour charger
 la dernière version, puis **IR LVL ≈ 0 dB** (l'ancienne
 compensation faussait les réglages sauvegardés d'environ −14 dB),
-valider à l'œil l'esthétique de l'item 21 (potards dorés, clé de
-fa, boutons dans le cadre) et basculer les presets d'usine à niveau
-quasi constant (vérifier LIM GR/OUT, plus rien dans le rouge),
+faire le tour des six peaux via STYLE (item 23) et vérifier que
+le preset utilisateur sauvegardé (item 22, ex. `SubDubBassman`
+dans le cycle ‹ › après les presets d'usine) revient tout seul
+au défilement, basculer les presets d'usine à niveau quasi
+constant (vérifier LIM GR/OUT, plus rien dans le rouge),
 comparer avec/sans IR (écart ~1 dB attendu), puis la checklist
-précédente (peaux, DRIVE, AMP SVT/Bassman et options, presets
+précédente (DRIVE, AMP SVT/Bassman et options, presets
 Growl/Sub/Tweed/Bright, SAVE/LOAD PRESET). **Ré-écouter/re-voicer
 les presets Drive** après le préampli multi-étages + sag
 (item 14) et le tone stack Bassman réel (item 17) — le limiteur
 se déclenchant moins, le caractère peut s'ouvrir. Bump de version
-après validation (items 20/21).
+après validation (items 20 à 23).
 Pistes restantes : aucune du backlog d'origine — tout est fait
 (Tier 1 item 12, metering 13, Tier 2 items 14+17, presets 15/16/18,
 niveaux 20, bump 19). Restent les ajustements à l'écoute

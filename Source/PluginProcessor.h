@@ -9,9 +9,14 @@ public:
     
     void loadImpulseResponse(const juce::File& file);
 
-    // Peau de l'éditeur (persistée dans l'état, hors paramètres APVTS)
-    bool getLuxurySkin() const { return luxurySkin; }
-    void setLuxurySkin (bool shouldUseLuxurySkin) { luxurySkin = shouldUseLuxurySkin; }
+    // Peau de l'éditeur (persistée dans l'état, hors paramètres APVTS) :
+    // index de peau (0 Classic, 1 Luxury, 2 Steampunk, 3 Thrash, 4 Fender,
+    // 5 Ampeg — item 23). get/setLuxurySkin conserves pour compatibilite.
+    static constexpr int numSkins = 6;
+    int getSkinIndex() const { return skinIndex; }
+    void setSkinIndex (int newIndex) { skinIndex = juce::jlimit (0, numSkins - 1, newIndex); }
+    bool getLuxurySkin() const { return skinIndex == 1; }
+    void setLuxurySkin (bool shouldUseLuxurySkin) { skinIndex = shouldUseLuxurySkin ? 1 : 0; }
 
     // Presets d'usine (internes, l'API programs VST reste inchangée)
     int getNumPresets() const;
@@ -158,7 +163,7 @@ double computeIrCompensationGain (const juce::File& file); // calibration passe-
     static const Preset presets[];
     int currentPresetIndex { -1 }; // -1 = réglages libres ("Custom" ou preset utilisateur)
     juce::String currentUserPresetName; // nom du dernier preset utilisateur chargé/sauvé
-    bool luxurySkin { false };
+    int skinIndex { 0 }; // index de peau editeur (voir numSkins)
 
     // Limiteur de sécurité post-IR/post-Volume : ligne à retard = lookahead.
     juce::AudioBuffer<float> limiterDelayBuffer;

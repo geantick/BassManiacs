@@ -3,6 +3,125 @@
 #include "BinaryData.h"
 
 //==============================================================================
+// Peaux (item 23) : 0 Classic d'origine, 1 Luxury (fond d'origine tel
+// quel), puis Steampunk / Thrash / Fender / Ampeg sur le meme fond recolore
+// par makeSkinBackground() ci-dessous.
+//==============================================================================
+const SkinPalette BassmaniacsAudioProcessorEditor::skins[] =
+{
+    // nom         court      classic panelDark         panelLight          accentDark          accentLight         diamond
+    { "Classic",   "Classic", true,  juce::Colour (0, 0, 0), juce::Colour (0, 0, 0), juce::Colour (0, 0, 0), juce::Colour (0, 0, 0), juce::Colour (0, 0, 0),
+      // knobRimL            knobRimD            knobBodyL           knobBodyD            knobCapTop              knobCap
+      juce::Colour (0, 0, 0), juce::Colour (0, 0, 0), juce::Colour (0, 0, 0), juce::Colour (0, 0, 0), juce::Colour (0, 0, 0), juce::Colour (0, 0, 0),
+      // buttonTop           buttonBottom        buttonBorder        buttonText           buttonTextOn
+      juce::Colour (0, 0, 0), juce::Colour (0, 0, 0), juce::Colour (0, 0, 0), juce::Colour (0, 0, 0), juce::Colours::white,
+      // labelText           textBoxColour
+      juce::Colours::black, juce::Colour::fromRGBA (0, 0, 0, 0) },
+
+    { "Luxury",    "Luxury",  false, juce::Colour (36, 30, 23), juce::Colour (66, 55, 34), juce::Colour (122, 95, 45), juce::Colour (232, 205, 140), juce::Colour (42, 138, 122),
+      juce::Colour (232, 205, 140), juce::Colour (122, 95, 45), juce::Colour (88, 72, 50), juce::Colour (12, 10, 8), juce::Colour (246, 222, 160), juce::Colour (201, 168, 92),
+      juce::Colour (61, 51, 37), juce::Colour (36, 30, 23), juce::Colour (168, 137, 74), juce::Colour (217, 183, 106), juce::Colours::white,
+      juce::Colours::white, juce::Colour::fromRGBA (0, 0, 0, 102) },
+
+    { "Steampunk", "Steam",   false, juce::Colour (40, 29, 18), juce::Colour (74, 56, 32), juce::Colour (105, 66, 30), juce::Colour (235, 175, 100), juce::Colour (46, 140, 120),
+      juce::Colour (224, 164, 98), juce::Colour (96, 60, 28), juce::Colour (82, 62, 38), juce::Colour (16, 12, 8), juce::Colour (242, 196, 124), juce::Colour (176, 116, 58),
+      juce::Colour (78, 58, 34), juce::Colour (46, 34, 20), juce::Colour (176, 118, 62), juce::Colour (238, 186, 110), juce::Colours::white,
+      juce::Colour (240, 225, 190), juce::Colour::fromRGBA (0, 0, 0, 115) },
+
+    { "Thrash",    "Thrash",  false, juce::Colour (17, 15, 18), juce::Colour (40, 34, 42), juce::Colour (105, 16, 16), juce::Colour (238, 74, 58), juce::Colour (205, 42, 42),
+      juce::Colour (205, 64, 52), juce::Colour (78, 18, 18), juce::Colour (62, 56, 64), juce::Colour (10, 9, 11), juce::Colour (240, 96, 78), juce::Colour (165, 32, 26),
+      juce::Colour (54, 42, 46), juce::Colour (26, 21, 26), juce::Colour (195, 48, 42), juce::Colour (245, 135, 115), juce::Colours::white,
+      juce::Colour (240, 230, 228), juce::Colour::fromRGBA (0, 0, 0, 120) },
+
+    { "Fender",    "Fender",  false, juce::Colour (122, 97, 58), juce::Colour (164, 136, 88), juce::Colour (96, 68, 34), juce::Colour (216, 178, 104), juce::Colour (205, 96, 36),
+      juce::Colour (216, 178, 104), juce::Colour (96, 68, 34), juce::Colour (52, 44, 36), juce::Colour (14, 12, 10), juce::Colour (226, 190, 116), juce::Colour (171, 135, 76),
+      juce::Colour (216, 192, 142), juce::Colour (178, 152, 106), juce::Colour (110, 82, 42), juce::Colour (46, 34, 20), juce::Colours::white,
+      juce::Colour (40, 30, 16), juce::Colour::fromRGBA (244, 234, 208, 215) },
+
+    { "Ampeg",     "Ampeg",   false, juce::Colour (25, 25, 28), juce::Colour (50, 50, 56), juce::Colour (92, 98, 108), juce::Colour (228, 233, 240), juce::Colour (66, 116, 196),
+      juce::Colour (214, 220, 228), juce::Colour (86, 92, 102), juce::Colour (58, 59, 65), juce::Colour (12, 12, 14), juce::Colour (238, 242, 247), juce::Colour (172, 180, 192),
+      juce::Colour (54, 56, 62), juce::Colour (31, 32, 37), juce::Colour (164, 172, 184), juce::Colour (218, 224, 233), juce::Colours::white,
+      juce::Colour (232, 236, 242), juce::Colour::fromRGBA (0, 0, 0, 115) },
+};
+
+// (le static_assert de coherence skins[]/numSkins est dans getSkinBackground())
+
+// Recoloration du fond par peau (item 23) : classification des pixels du
+// fond Luxury (dore = cadre/logo/liseres, sombre peu sature = panneau,
+// sarcelle = losanges, gris neutre = vis). Meme dessin, autres couleurs.
+static juce::Image makeSkinBackground (const juce::Image& source, const SkinPalette& pal)
+{
+    if (! source.isValid())
+        return {};
+
+    juce::Image out (juce::Image::ARGB, source.getWidth(), source.getHeight(), true);
+    out.clear (out.getBounds(), juce::Colours::black);
+
+    juce::Image::BitmapData srcData (source, juce::Image::BitmapData::readOnly);
+    juce::Image::BitmapData dstData (out, juce::Image::BitmapData::writeOnly);
+
+    for (int yy = 0; yy < source.getHeight(); ++yy)
+    {
+        for (int xx = 0; xx < source.getWidth(); ++xx)
+        {
+            const auto c = srcData.getPixelColour (xx, yy);
+            const int r = c.getRed(), g = c.getGreen(), b = c.getBlue();
+            const float lum = 0.299f * r + 0.587f * g + 0.114f * b;
+            const int mx = juce::jmax (r, juce::jmax (g, b));
+            const int mn = juce::jmin (r, juce::jmin (g, b));
+            const int sat = mx - mn;
+
+            juce::Colour oc;
+            if (g > b && b >= r && sat > 35) // sarcelle des losanges/mouchetis
+            {
+                const float f = juce::jlimit (0.55f, 1.15f, lum / 110.0f);
+                oc = pal.diamond.withMultipliedBrightness (f);
+            }
+            else if (sat > 28 && r >= b) // dore : cadre, logo, liseres, filigrane
+            {
+                const float t = juce::jlimit (0.0f, 1.0f, (lum - 35.0f) / 165.0f);
+                oc = pal.accentDark.interpolatedWith (pal.accentLight, t);
+            }
+            else if (lum < 95.0f)
+            {
+                // Panneau sombre et trame de toile (faible saturation aussi :
+                // a tester AVANT les gris neutres, sinon le panneau Fender
+                // clair ne se recolore jamais — vu en capture item 23)
+                const float t = juce::jlimit (0.0f, 1.0f, lum / 95.0f);
+                oc = pal.panelDark.interpolatedWith (pal.panelLight, t * 0.85f);
+            }
+            else if (sat <= 20) // gris neutres clairs (vis) : teinte legere de l'accent
+            {
+                oc = c.interpolatedWith (pal.accentLight, 0.15f);
+            }
+            else // reste chaud lumineux : panneau aussi
+            {
+                const float t = juce::jlimit (0.0f, 1.0f, lum / 95.0f);
+                oc = pal.panelDark.interpolatedWith (pal.panelLight, t * 0.85f);
+            }
+            dstData.setPixelColour (xx, yy, oc);
+        }
+    }
+    return out;
+}
+
+juce::Image& BassmaniacsAudioProcessorEditor::getSkinBackground()
+{
+    static_assert (sizeof (skins) / sizeof (SkinPalette) == BassmaniacsAudioProcessor::numSkins,
+                   "skins[] doit contenir exactement numSkins palettes");
+    if (skinIndex == 1) // Luxury : fond d'origine, aucun recolore
+        return luxuryBackground;
+
+    if (! skinBackgroundReady[skinIndex])
+    {
+        skinBackgroundCache[skinIndex] = makeSkinBackground (luxuryBackground, activePalette());
+        skinBackgroundReady[skinIndex] = true;
+    }
+    return skinBackgroundCache[skinIndex];
+}
+
+
+//==============================================================================
 // 1. DESSIN DU BOUTON BAKÉLITE
 //==============================================================================
 void CustomKnob::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
@@ -22,19 +141,20 @@ void CustomKnob::drawRotarySlider (juce::Graphics& g, int x, int y, int width, i
     g.setColour (juce::Colours::black.withAlpha (0.35f));
     g.fillEllipse (cx - radius, cy - radius + 3.0f, diameter, diameter);
 
-    if (luxurySkin)
+    if (! isClassicSkin())
     {
-        // Liseré exterieur dore (bague metallique)
-        juce::ColourGradient rimGradient (juce::Colour (232, 205, 140), cx - radius, cy - radius,
-                                          juce::Colour (122, 95, 45), cx + radius, cy + radius, false);
-        rimGradient.addColour (0.55, juce::Colour (168, 137, 74));
+        const auto& pal = *palette;
+        // Liseré exterieur (bague metallique aux couleurs de la peau)
+        juce::ColourGradient rimGradient (pal.knobRimLight, cx - radius, cy - radius,
+                                          pal.knobRimDark, cx + radius, cy + radius, false);
+        rimGradient.addColour (0.55, pal.knobCap);
         g.setGradientFill (rimGradient);
         g.fillEllipse (cx - radius, cy - radius, diameter, diameter);
 
-        // Corps sombre bronze, eclaire depuis le haut-gauche
-        juce::ColourGradient bodyGradient (juce::Colour (88, 72, 50), cx - radius * 0.35f, cy - radius * 0.4f,
-                                           juce::Colour (12, 10, 8), cx, cy + radius, true);
-        bodyGradient.addColour (0.55, juce::Colour (28, 23, 17));
+        // Corps sombre, eclaire depuis le haut-gauche
+        juce::ColourGradient bodyGradient (pal.knobBodyLight, cx - radius * 0.35f, cy - radius * 0.4f,
+                                           pal.knobBodyDark, cx, cy + radius, true);
+        bodyGradient.addColour (0.55, pal.knobBodyLight.darker (0.55f));
         const auto bodyRadius = radius * 0.93f;
         g.setGradientFill (bodyGradient);
         g.fillEllipse (cx - bodyRadius, cy - bodyRadius, bodyRadius * 2.0f, bodyRadius * 2.0f);
@@ -44,9 +164,9 @@ void CustomKnob::drawRotarySlider (juce::Graphics& g, int x, int y, int width, i
         bodyCircle.addEllipse (cx - bodyRadius, cy - bodyRadius, bodyRadius * 2.0f, bodyRadius * 2.0f);
         g.saveState();
         g.reduceClipRegion (bodyCircle);
-        juce::ColourGradient capGradient (juce::Colour (246, 222, 160).withAlpha (0.95f), cx, cy - radius,
-                                          juce::Colour (201, 168, 92).withAlpha (0.0f), cx, cy + radius * 0.45f, false);
-        capGradient.addColour (0.45, juce::Colour (201, 168, 92).withAlpha (0.75f));
+        juce::ColourGradient capGradient (pal.knobCapTop.withAlpha (0.95f), cx, cy - radius,
+                                          pal.knobCap.withAlpha (0.0f), cx, cy + radius * 0.45f, false);
+        capGradient.addColour (0.45, pal.knobCap.withAlpha (0.75f));
         g.setGradientFill (capGradient);
         g.fillEllipse (cx - bodyRadius, cy - bodyRadius * 1.35f, bodyRadius * 2.0f, bodyRadius * 1.4f);
         g.restoreState();
@@ -63,7 +183,7 @@ void CustomKnob::drawRotarySlider (juce::Graphics& g, int x, int y, int width, i
         // point courant (0,0) et trace un trait parasite jusqu'au coin)
         bottomArc.addArc (cx - radius + 1.0f, cy - radius + 1.0f, diameter - 2.0f, diameter - 2.0f,
                           juce::MathConstants<float>::pi * 0.25f, juce::MathConstants<float>::pi * 0.75f, true);
-        g.setColour (juce::Colour (232, 205, 140).withAlpha (0.55f));
+        g.setColour (pal.knobRimLight.withAlpha (0.55f));
         g.strokePath (bottomArc, juce::PathStrokeType (1.5f));
     }
     else
@@ -97,13 +217,13 @@ void CustomKnob::drawRotarySlider (juce::Graphics& g, int x, int y, int width, i
     const auto transform = juce::AffineTransform::rotation (angle).translated (cx, cy);
     g.setColour (juce::Colours::black.withAlpha (0.4f));
     g.fillPath (pointer, transform.translated (1.0f, 1.5f));
-    g.setColour (luxurySkin ? juce::Colour (240, 214, 150) : juce::Colour (235, 230, 220));
+    g.setColour (isClassicSkin() ? juce::Colour (235, 230, 220) : palette->knobCapTop);
     g.fillPath (pointer, transform);
 
     // Moyeu central
-    juce::ColourGradient hubGradient (luxurySkin ? juce::Colour (232, 205, 140) : juce::Colour (90, 82, 70),
+    juce::ColourGradient hubGradient (isClassicSkin() ? juce::Colour (90, 82, 70) : palette->knobRimLight,
                                       cx - radius * 0.16f, cy - radius * 0.16f,
-                                      luxurySkin ? juce::Colour (122, 95, 45) : juce::Colour (30, 27, 24),
+                                      isClassicSkin() ? juce::Colour (30, 27, 24) : palette->knobRimDark,
                                       cx + radius * 0.16f, cy + radius * 0.16f, false);
     g.setGradientFill (hubGradient);
     g.fillEllipse (cx - radius * 0.16f, cy - radius * 0.16f, radius * 0.32f, radius * 0.32f);
@@ -119,7 +239,7 @@ void CustomKnob::drawButtonBackground (juce::Graphics& g, juce::Button& button,
                                        bool shouldDrawButtonAsHighlighted,
                                        bool shouldDrawButtonAsDown)
 {
-    if (! luxurySkin)
+    if (isClassicSkin())
     {
         juce::LookAndFeel_V4::drawButtonBackground (g, button, backgroundColour,
                                                     shouldDrawButtonAsHighlighted,
@@ -127,6 +247,7 @@ void CustomKnob::drawButtonBackground (juce::Graphics& g, juce::Button& button,
         return;
     }
 
+    const auto& pal = *palette;
     auto bounds = button.getLocalBounds().toFloat().reduced (1.0f);
     const auto cornerSize = 6.0f;
     const bool isOn = button.getToggleState();
@@ -139,18 +260,18 @@ void CustomKnob::drawButtonBackground (juce::Graphics& g, juce::Button& button,
     }
     else if (shouldDrawButtonAsDown)
     {
-        topColour = juce::Colour (36, 30, 23);
-        bottomColour = juce::Colour (23, 19, 15);
+        topColour = pal.buttonTop.darker (0.3f);
+        bottomColour = pal.buttonBottom.darker (0.3f);
     }
     else if (shouldDrawButtonAsHighlighted)
     {
-        topColour = juce::Colour (84, 69, 50);
-        bottomColour = juce::Colour (52, 43, 31);
+        topColour = pal.buttonTop.brighter (0.18f);
+        bottomColour = pal.buttonBottom.brighter (0.1f);
     }
     else
     {
-        topColour = juce::Colour (61, 51, 37);
-        bottomColour = juce::Colour (36, 30, 23);
+        topColour = pal.buttonTop;
+        bottomColour = pal.buttonBottom;
     }
 
     const auto alpha = button.isEnabled() ? 1.0f : 0.5f;
@@ -162,8 +283,8 @@ void CustomKnob::drawButtonBackground (juce::Graphics& g, juce::Button& button,
     g.fillRoundedRectangle (bounds, cornerSize);
 
     const auto borderColour = (isOn || shouldDrawButtonAsHighlighted || shouldDrawButtonAsDown)
-                                  ? juce::Colour (217, 183, 106)
-                                  : juce::Colour (168, 137, 74).withAlpha (0.9f);
+                                  ? pal.accentLight
+                                  : pal.buttonBorder.withAlpha (0.9f);
     g.setColour (borderColour.withMultipliedAlpha (alpha));
     g.drawRoundedRectangle (bounds, cornerSize, 1.5f);
 }
@@ -172,7 +293,7 @@ void CustomKnob::drawButtonText (juce::Graphics& g, juce::TextButton& button,
                                  bool shouldDrawButtonAsHighlighted,
                                  bool shouldDrawButtonAsDown)
 {
-    if (! luxurySkin)
+    if (isClassicSkin())
     {
         juce::LookAndFeel_V4::drawButtonText (g, button, shouldDrawButtonAsHighlighted,
                                               shouldDrawButtonAsDown);
@@ -181,8 +302,8 @@ void CustomKnob::drawButtonText (juce::Graphics& g, juce::TextButton& button,
 
     g.setFont (getTextButtonFont (button, button.getHeight()));
 
-    auto textColour = button.getToggleState() ? juce::Colours::white
-                                              : juce::Colour (217, 183, 106);
+    auto textColour = button.getToggleState() ? palette->buttonTextOn
+                                              : palette->buttonText;
     if (shouldDrawButtonAsDown)
         textColour = textColour.brighter (0.15f);
     g.setColour (textColour.withMultipliedAlpha (button.isEnabled() ? 1.0f : 0.5f));
@@ -207,7 +328,7 @@ BassmaniacsAudioProcessorEditor::BassmaniacsAudioProcessorEditor (BassmaniacsAud
 {
     // CHARGEMENT DE L'IMAGE
     luxuryBackground = juce::ImageCache::getFromMemory (BinaryData::background_png, BinaryData::background_pngSize);
-    useLuxurySkin = audioProcessor.getLuxurySkin();
+    skinIndex = audioProcessor.getSkinIndex();
 
     // BOUTON STYLE (Correction de l'erreur C2280 ici)
     addAndMakeVisible(skinButton);
@@ -217,8 +338,9 @@ BassmaniacsAudioProcessorEditor::BassmaniacsAudioProcessorEditor (BassmaniacsAud
     limiterButton.setClickingTogglesState(true);
 
 skinButton.onClick = [this] {
-    useLuxurySkin = !useLuxurySkin;
-    audioProcessor.setLuxurySkin (useLuxurySkin); // persistée en session
+    // Cycle des peaux (item 23) : Classic -> Luxury -> Steam -> Thrash -> Fender -> Ampeg
+    skinIndex = (skinIndex + 1) % BassmaniacsAudioProcessor::numSkins;
+    audioProcessor.setSkinIndex (skinIndex); // persistée en session
     updateSkinColours();
     repaint();
 };
@@ -431,9 +553,9 @@ static float levelToMeterFrac (float level)
 // Barre de metering : OUT remplie depuis la gauche (segments vert/jaune/rouge
 // + ligne de crête), GR remplie depuis la droite (0 dB au bord droit)
 static void drawMeterBar (juce::Graphics& g, int x, int y, int w, int h,
-                          float frac, bool grMeter, bool useLuxurySkin, float peakHoldFrac)
+                          float frac, bool grMeter, bool darkTrack, float peakHoldFrac)
 {
-    g.setColour (useLuxurySkin ? juce::Colour (10, 8, 5).withAlpha (0.85f)
+    g.setColour (darkTrack ? juce::Colour (10, 8, 5).withAlpha (0.85f)
                                : juce::Colours::black.withAlpha (0.18f));
     g.fillRoundedRectangle ((float) x, (float) y, (float) w, (float) h, 2.0f);
 
@@ -474,13 +596,13 @@ static void drawMeterBar (juce::Graphics& g, int x, int y, int w, int h,
 //==============================================================================
 void BassmaniacsAudioProcessorEditor::paint (juce::Graphics& g)
 {
+    const auto& palette = activePalette();
+
     // --- 1. LE FOND ---
-    if (useLuxurySkin && luxuryBackground.isValid())
+    if (! palette.isClassic && luxuryBackground.isValid())
     {
-        g.drawImageWithin (luxuryBackground, 0, 0, getWidth(), getHeight(), 
+        g.drawImageWithin (getSkinBackground(), 0, 0, getWidth(), getHeight(),
                            juce::RectanglePlacement::fillDestination);
-    
-       
     }
     
           
@@ -496,7 +618,7 @@ void BassmaniacsAudioProcessorEditor::paint (juce::Graphics& g)
     
     //=============texte des boutons=======
     
-    g.setColour(useLuxurySkin ? juce::Colours::white : juce::Colours::black);
+    g.setColour (palette.labelText);
     g.drawText("GAIN", gainSlider.getX(), gainSlider.getY() - 15, gainSlider.getWidth(), 20, juce::Justification::centred);
     g.drawText("BASS", bassSlider.getX(), bassSlider.getY() - 15, bassSlider.getWidth(), 20, juce::Justification::centred);
     g.drawText("MID", midSlider.getX(), midSlider.getY() - 15, midSlider.getWidth(), 20, juce::Justification::centred);
@@ -514,16 +636,15 @@ void BassmaniacsAudioProcessorEditor::paint (juce::Graphics& g)
     g.setColour (isDriveActive ? juce::Colours::red : juce::Colours::black.brighter(0.2f));
     g.fillEllipse (static_cast<float>(centerX) - 118.0f, static_cast<float>(satY) - 6.0f, 12.0f, 12.0f);
 
-    g.setColour (useLuxurySkin ? juce::Colours::white : juce::Colours::black);
+    g.setColour (palette.labelText);
     g.setFont (juce::FontOptions(16.0f).withStyle("Bold"));
     g.drawText ("SATURATION", centerX - 100, satY - 15, 140, 30, juce::Justification::centred);
 
     // LED clip d'entrée (sous le bouton MID, au-dessus de la rangée IR)
     g.setColour (clipLedOn ? juce::Colours::red
-                           : (useLuxurySkin ? juce::Colours::white.withAlpha (0.35f)
-                                            : juce::Colours::black.withAlpha (0.3f)));
+                           : palette.labelText.withAlpha (0.35f));
     g.fillEllipse (452.0f, 322.0f, 10.0f, 10.0f);
-    g.setColour (useLuxurySkin ? juce::Colours::white : juce::Colours::black);
+    g.setColour (palette.labelText);
     g.setFont (juce::FontOptions(11.0f).withStyle("Bold"));
     g.drawText ("CLIP IN", 466, 319, 70, 16, juce::Justification::centredLeft);
 
@@ -532,12 +653,12 @@ void BassmaniacsAudioProcessorEditor::paint (juce::Graphics& g)
     g.setFont (juce::FontOptions(9.0f).withStyle("Bold"));
     g.drawText ("LIM GR", 24, 318, 72, 11, juce::Justification::centredLeft);
     g.drawText ("OUT", 488, 342, 80, 11, juce::Justification::centredLeft);
-    drawMeterBar (g, 24, 344, 72, 8, juce::jlimit (0.0f, 1.0f, -grMeterDb / 20.0f), true, useLuxurySkin, 0.0f); // sous le losange du fond
-    drawMeterBar (g, 488, 354, 80, 8, levelToMeterFrac (outMeterLevel), false, useLuxurySkin, outPeakHoldFrac);
+    drawMeterBar (g, 24, 344, 72, 8, juce::jlimit (0.0f, 1.0f, -grMeterDb / 20.0f), true, ! palette.isClassic, 0.0f); // sous le losange du fond
+    drawMeterBar (g, 488, 354, 80, 8, levelToMeterFrac (outMeterLevel), false, ! palette.isClassic, outPeakHoldFrac);
 
     // Version (bandeau bas, a droite des boutons presets, terminee a 568 px
     // au lieu de 580 : avant, elle mordait sur le cadre dore du bord droit)
-    g.setColour (useLuxurySkin ? juce::Colours::white : juce::Colours::black);
+    g.setColour (palette.labelText);
     g.setFont (juce::FontOptions(10.0f).withStyle("Bold"));
     g.drawText ("v" + juce::String (ProjectInfo::versionString), 470, 367, 98, 18, juce::Justification::centredRight);
 }
@@ -621,11 +742,15 @@ void BassmaniacsAudioProcessorEditor::updatePresetDisplay() {
     presetLabel.setText(audioProcessor.getCurrentPresetDisplayName(), juce::dontSendNotification);
 }
 
-// Textes des textboxes et labels : noir sur Classic, blanc sur Luxury
-// (avec fond semi-transparent pour rester lisible sur l'image).
-// Boutons : le flag du LookAndFeel bascule entre V4 (Classic) et doré (Luxury).
+// Textes des textboxes et labels et couleurs des boutons/potards :
+// pris dans la palette de la peau courante (item 23). Le bouton STYLE
+// affiche le nom court de la peau active (cycle au clic).
 void BassmaniacsAudioProcessorEditor::updateSkinColours() {
-    customKnobLookAndFeel.setLuxurySkin (useLuxurySkin);
+    const auto& palette = activePalette();
+    customKnobLookAndFeel.setSkinPalette (palette);
+
+    skinButton.setButtonText (palette.shortName);
+    skinButton.setTooltip (juce::String (palette.name) + " (clic pour changer de style)");
 
     juce::TextButton* allButtons[] = { &driveButton, &loadIRButton, &nextIRButton, &prevIRButton,
                                        &skinButton, &limiterButton, &presetPrevButton, &presetNextButton,
@@ -635,8 +760,9 @@ void BassmaniacsAudioProcessorEditor::updateSkinColours() {
     for (auto* b : allButtons)
         b->repaint();
 
-    const auto textColour = useLuxurySkin ? juce::Colours::white : juce::Colours::black;
-    const auto backColour = useLuxurySkin ? juce::Colours::black.withAlpha (0.4f) : juce::Colours::transparentBlack;
+    const auto textColour = palette.labelText;
+    const auto backColour = palette.isClassic ? juce::Colours::transparentBlack
+                                              : palette.textBoxColour;
 
     juce::Slider* sliders[] = { &gainSlider, &bassSlider, &midSlider, &trebleSlider, &irGainSlider, &volSlider };
     for (auto* s : sliders)
@@ -644,6 +770,7 @@ void BassmaniacsAudioProcessorEditor::updateSkinColours() {
         s->setColour (juce::Slider::textBoxTextColourId, textColour);
         s->setColour (juce::Slider::textBoxBackgroundColourId, backColour);
         s->setColour (juce::Slider::textBoxHighlightColourId, textColour);
+        s->repaint(); // potard aux couleurs de la peau
     }
 
     irNameLabel.setColour (juce::Label::textColourId, textColour);

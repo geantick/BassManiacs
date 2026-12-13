@@ -2,6 +2,27 @@
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
 
+// --- Palettes des peaux (item 23) ---
+// Classic garde le rendu V4 d'origine ; les autres peaux partagent le
+// meme fond (tools/make-background.py) recolore par peau, avec des
+// couleurs de potards/boutons/textes dediees a chaque palette.
+struct SkinPalette
+{
+    const char* name;       // nom affiche dans le tooltip du bouton STYLE
+    const char* shortName;  // libelle du bouton STYLE (court, tient dans 56 px)
+    bool isClassic;
+    juce::Colour panelDark, panelLight;       // fond (recoloration)
+    juce::Colour accentDark, accentLight;     // cadre/liseres du fond
+    juce::Colour diamond;                     // centres des losanges du fond
+    juce::Colour knobRimLight, knobRimDark;   // bague du potard
+    juce::Colour knobBodyLight, knobBodyDark; // corps du potard
+    juce::Colour knobCapTop, knobCap;         // capuchon dore sur le dessus
+    juce::Colour buttonTop, buttonBottom;     // boutons (hors etat ON)
+    juce::Colour buttonBorder, buttonText, buttonTextOn;
+    juce::Colour labelText;                   // textes sur le fond
+    juce::Colour textBoxColour;               // fond des textboxes des potards
+};
+
 // --- Le LookAndFeel pour vos boutons ---
 class CustomKnob : public juce::LookAndFeel_V4
 {
@@ -20,10 +41,11 @@ public:
                          bool shouldDrawButtonAsHighlighted,
                          bool shouldDrawButtonAsDown) override;
 
-    void setLuxurySkin (bool shouldUseLuxurySkin) { luxurySkin = shouldUseLuxurySkin; }
+    void setSkinPalette (const SkinPalette& newPalette) { palette = &newPalette; }
+    bool isClassicSkin() const { return palette == nullptr || palette->isClassic; }
 
 private:
-    bool luxurySkin { false };
+    const SkinPalette* palette { nullptr };
 };
 
 // --- La classe de votre interface ---
@@ -78,8 +100,15 @@ private:
     
     std::unique_ptr<juce::FileChooser> fileChooser;
     
-    bool useLuxurySkin = false;
-    juce::Image luxuryBackground;
+    int skinIndex { 0 }; // index dans skins[] (0 Classic … 5 Ampeg)
+    juce::Image luxuryBackground; // fond d'origine (Luxury), recolore a la volee pour les autres peaux
+    juce::Image skinBackgroundCache [BassmaniacsAudioProcessor::numSkins];
+    bool skinBackgroundReady [BassmaniacsAudioProcessor::numSkins] {};
+
+    static const SkinPalette skins[];
+    const SkinPalette& activePalette() const { return skins[juce::jlimit (0, BassmaniacsAudioProcessor::numSkins - 1, skinIndex)]; }
+    bool isClassicSkin() const { return activePalette().isClassic; }
+    juce::Image& getSkinBackground(); // genere (recolore) le fond de la peau courante, en cache
 
     // LED clip d'entrée (pilotée par le timer, pic relevé côté processeur)
     bool clipLedOn { false };

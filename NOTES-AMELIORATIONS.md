@@ -407,6 +407,33 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     (harnais niveaux : résultats item 20 identiques au dixième de
     dB près). Binaire installé (mv atomique, REAPER arrêté).
 
+22. ✅ **Presets utilisateur dans le cycle de défilement + dossier
+    débloqué (13/12)** : bug rapporté — après un SAVE PRESET, faire
+    défiler les presets d'usine faisait « disparaître » le preset
+    utilisateur, à recharger manuellement à chaque fois. Cause
+    double : (a) le cycle ‹ › ne connaissait que les 10 presets
+    d'usine ; (b) worse, le dossier des presets utilisateurs
+    (« ~/Documents/bassmaniacs-config/presets/ ») **n'existait pas** :
+    `bassmaniacs-config` était un fichier (ancien état standalone
+    d'avril 2026) qui empêchait `createDirectory()` — les
+    sauvegardes partaient où l'utilisateur naviguait dans le
+    sélecteur (son preset retrouvé dans `~/Music/presets-bassman/`).
+    Correctifs : navigation unifiée `getNumSelections()` /
+    `getCurrentSelectionIndex()` / `applySelection()` (usine puis
+    fichiers utilisateur triés naturellement, boucle complète) ;
+    `getCurrentPresetDisplayName()` pour le label. Côté machine :
+    le fichier bloquant renommé en
+    `bassmaniacs-config.fichier-etat.bak`, le dossier `presets/`
+    créé et les deux presets existants copiés dedans
+    (`SubDubBassman.xml`, `preset-test.xml` — originaux laissés en
+    place dans `~/Music/presets-bassman/`). Robuste au cas où :
+    `getUserPresetsDirectory()` retombe sur
+    `~/Documents/BassManiacs-presets/` si le dossier principal ne
+    peut pas être créé. Vérifié au harnais dédié : sauvegarde
+    (Gain distinctif 1,234), défilement usine, retour au preset
+    utilisateur par le seul cycle (nom + Gain restaurés), boucle
+    dernier → premier, suppression retirée du cycle — tous OK.
+
 ## Prochaine étape
 
 Les binaires des items 20 et 21 sont installés dans

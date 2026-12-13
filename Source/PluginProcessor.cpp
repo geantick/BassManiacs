@@ -116,6 +116,16 @@ juce::File BassmaniacsAudioProcessor::getUserPresetsDirectory()
     auto dir = juce::File::getSpecialLocation (juce::File::userHomeDirectory)
                    .getChildFile ("Documents/bassmaniacs-config/presets");
     dir.createDirectory();
+    if (! dir.isDirectory())
+    {
+        // Repli (item 22) : sur cette machine, "bassmaniacs-config" a ete un
+        // fichier (ancien etat standalone) qui empechait la creation du
+        // dossier presets/ — les sauvegardes partaient ailleurs et le
+        // dossier reste introuvable. On bascule alors sur un dossier jumeau.
+        dir = juce::File::getSpecialLocation (juce::File::userHomeDirectory)
+                  .getChildFile ("Documents/BassManiacs-presets");
+        dir.createDirectory();
+    }
     return dir;
 }
 
@@ -149,6 +159,60 @@ bool BassmaniacsAudioProcessor::loadUserPreset (const juce::File& file)
     if (irFile.existsAsFile())
         loadImpulseResponse (irFile);
     return true;
+}
+
+//==============================================================================
+// Navigation unifiee (item 22) : cycle = presets d'usine puis presets
+// utilisateur (fichiers du dossier SAVE/LOAD, tries naturellement). Avant,
+// un preset sauvegarde sortait du cycle des qu'on faisait defiler les
+// presets d'usine : il fallait le recharger a chaque fois.
+juce::Array<juce::File> BassmaniacsAudioProcessor::getUserPresetFiles()
+{
+    auto files = getUserPresetsDirectory().findChildFiles (juce::File::TypesOfFileToFind::findFiles, false, "*.xml");
+    juce::File::NaturalFileComparator comparator (false);
+    files.sort (comparator);
+    return files;
+}
+
+int BassmaniacsAudioProcessor::getNumSelections()
+{
+    return getNumPresets() + getUserPresetFiles().size();
+}
+
+int BassmaniacsAudioProcessor::getCurrentSelectionIndex()
+{
+    if (currentPresetIndex >= 0)
+        return currentPresetIndex;
+
+    if (currentUserPresetName.isNotEmpty())
+    {
+        const auto files = getUserPresetFiles();
+        for (int i = 0; i < files.size(); ++i)
+            if (files[i].getFileNameWithoutExtension() == currentUserPresetName)
+                return getNumPresets() + i;
+    }
+    return -1;
+}
+
+void BassmaniacsAudioProcessor::applySelection (int selectionIndex)
+{
+    const int factoryCount = getNumPresets();
+    if (selectionIndex >= 0 && selectionIndex < factoryCount)
+    {
+        applyPreset (selectionIndex);
+    }
+    else if (selectionIndex >= factoryCount)
+    {
+        const auto files = getUserPresetFiles();
+        const int userIndex = selectionIndex - factoryCount;
+        if (userIndex >= 0 && userIndex < files.size())
+            loadUserPreset (files[userIndex]);
+    }
+}
+
+juce::String BassmaniacsAudioProcessor::getCurrentPresetDisplayName() const
+{
+    return getPresetName (currentPresetIndex); // le repli "Custom"/nom utilisateur est dans getPresetName
 }
 
 void BassmaniacsAudioProcessor::applyPreset (int index)

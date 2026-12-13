@@ -365,18 +365,20 @@ skinButton.onClick = [this] {
     presetLabel.setJustificationType (juce::Justification::centred);
     updatePresetDisplay();
 
+    // Cycle unifie usine + presets utilisateur (item 22) : un preset
+    // sauvegarde reste atteignable au defilement, sans rechargement manuel.
     presetPrevButton.onClick = [this]
     {
-        const int count = audioProcessor.getNumPresets();
-        const int current = audioProcessor.getCurrentPresetIndex();
-        audioProcessor.applyPreset (current > 0 ? current - 1 : count - 1);
+        const int count = audioProcessor.getNumSelections();
+        const int current = audioProcessor.getCurrentSelectionIndex();
+        audioProcessor.applySelection (current > 0 ? current - 1 : count - 1);
         updatePresetDisplay();
     };
     presetNextButton.onClick = [this]
     {
-        const int count = audioProcessor.getNumPresets();
-        const int current = audioProcessor.getCurrentPresetIndex();
-        audioProcessor.applyPreset (current >= 0 && current + 1 < count ? current + 1 : 0);
+        const int count = audioProcessor.getNumSelections();
+        const int current = audioProcessor.getCurrentSelectionIndex();
+        audioProcessor.applySelection (current >= 0 && current + 1 < count ? current + 1 : 0);
         updatePresetDisplay();
     };
 
@@ -616,7 +618,7 @@ void BassmaniacsAudioProcessorEditor::updateIRDisplay() {
 }
 
 void BassmaniacsAudioProcessorEditor::updatePresetDisplay() {
-    presetLabel.setText(audioProcessor.getPresetName(audioProcessor.getCurrentPresetIndex()), juce::dontSendNotification);
+    presetLabel.setText(audioProcessor.getCurrentPresetDisplayName(), juce::dontSendNotification);
 }
 
 // Textes des textboxes et labels : noir sur Classic, blanc sur Luxury

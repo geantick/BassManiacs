@@ -24,6 +24,14 @@ public:
     bool saveUserPreset (const juce::File& file);
     bool loadUserPreset (const juce::File& file);
 
+    // Navigation unifiee des presets (item 22) : les presets utilisateur
+    // font partie du meme cycle que les presets d'usine (< > de l'editeur),
+    // au lieu d'etre perdus des qu'on fait defiler les presets d'usine.
+    int getNumSelections();              // presets d'usine + fichiers utilisateur
+    int getCurrentSelectionIndex();      // -1 si reglages libres sans nom
+    void applySelection (int selectionIndex);
+    juce::String getCurrentPresetDisplayName() const;
+
     // Pic d'entrée depuis le dernier relevé (LED clip de l'éditeur, thread-safe)
     float takeInputPeak() { return inputPeak.exchange (0.0f); }
 
@@ -84,6 +92,7 @@ juce::File currentDirectory;
 juce::Array<juce::File> irFiles;
 int currentIRIndex = -1;
 void updateIRList(const juce::File& file);
+juce::Array<juce::File> getUserPresetFiles(); // tries par nom naturel, du LOAD/SAVE PRESET
 double computeIrCompensationGain (const juce::File& file); // calibration passe-bas (notes, item 20)
     
     // On définit le type de filtre : un duplicateur qui gère le mono vers stéréo

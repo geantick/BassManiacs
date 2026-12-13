@@ -11,8 +11,8 @@ public:
 
     // Peau de l'éditeur (persistée dans l'état, hors paramètres APVTS) :
     // index de peau (0 Classic, 1 Luxury, 2 Steampunk, 3 Thrash, 4 Fender,
-    // 5 Ampeg — item 23). get/setLuxurySkin conserves pour compatibilite.
-    static constexpr int numSkins = 6;
+    // 5 Ampeg, 6 Cabinet — items 23/24). get/setLuxurySkin conserves pour compatibilite.
+    static constexpr int numSkins = 7;
     int getSkinIndex() const { return skinIndex; }
     void setSkinIndex (int newIndex) { skinIndex = juce::jlimit (0, numSkins - 1, newIndex); }
     bool getLuxurySkin() const { return skinIndex == 1; }

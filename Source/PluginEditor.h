@@ -21,6 +21,9 @@ struct SkinPalette
     juce::Colour buttonBorder, buttonText, buttonTextOn;
     juce::Colour labelText;                   // textes sur le fond
     juce::Colour textBoxColour;               // fond des textboxes des potards
+    int knobStyle;                            // 0 Classic, 1 capuchon degrade, 2 Cabinet (noir + ticks)
+    juce::Colour knobPointer;                 // index du potard
+    juce::Colour knobTick;                    // graduations (style Cabinet)
 };
 
 // --- Le LookAndFeel pour vos boutons ---
@@ -102,6 +105,7 @@ private:
     
     int skinIndex { 0 }; // index dans skins[] (0 Classic … 5 Ampeg)
     juce::Image luxuryBackground; // fond d'origine (Luxury), recolore a la volee pour les autres peaux
+    juce::Image cabinetBackground; // fond dedie Cabinet (background-cabinet.png, item 24)
     juce::Image skinBackgroundCache [BassmaniacsAudioProcessor::numSkins];
     bool skinBackgroundReady [BassmaniacsAudioProcessor::numSkins] {};
 

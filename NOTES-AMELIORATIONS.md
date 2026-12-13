@@ -461,6 +461,36 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     lisibles, Fender comprise) et harnais presets utilisateur
     toujours vert. Binaire installé (REAPER arrêté).
 
+24. ✅ **Peau Cabinet (maquette ampli tolex doré de l'utilisateur)
+    (13/12)** : septième peau (index 6, bouton STYLE « Cabinet »)
+    d'après la maquette IA fournie (ampli doré, grille en haut, logo
+    script, grande clé de fa dorée/sarcelle, potards noirs à bague
+    dorée et index turquoise, boutons sarcelle). Organisation
+    adaptée à nos contrôles : mêmes coordonnées que les autres
+    peaux, mais fond dédié `Source/background-cabinet.png` généré
+    par `tools/make-background.py` (`make_cabinet_image`) : cadre
+    tolex grainé doré, bandeau grille en croisillons avec **poignée**
+    centrale et logo **script Z003 (Chancery URW)** — réduit et
+    remonté après capture (à 88 px + soulignement, il barrait les
+    labels MID/TREBLE ; à 58 px centré y=52 image il passe au-dessus),
+    grande clé de fa Noto Music en trois couches (ombre sarcelle,
+    or, reflet) centrée derrière les potards, étincelles, équerres
+    de coins métalliques à vis, losanges sarcelle. Potards style
+    `knobStyle=2` : corps noir brillant, bague dorée resserrée
+    (×0,86) pour laisser la place à **11 graduations dorées** autour,
+    index effilé sarcelle et point central sarcelle ; boutons
+    sarcelle sombre à liseré doré, texte doré, labels dorés,
+    textboxes sarcelle quasi opaques. `BinaryData` étendu proprement
+    à 3 ressources par le script (tableau `temp_binary_data_2`, hash
+    djb31 du nom manglé `background_cabinet_png` = 0xb3e1b631 vérifié
+    contre les deux ressources existantes, listes et
+    `namedResourceListSize` mis à jour, entrée ajoutée au `.jucer`
+    pour les futurs resaves Projucer). Vérifié en capture offscreen
+    (peau 6, labels dégagés, aucun chevauchement gênant ; le bout de
+    la queue de la clé touche à peine le « S » de SATURATION, le
+    texte reste lisible) et non-régression Luxury/Classic.
+    Binaire installé.
+
 ## Prochaine étape
 
 Les binaires des items 20 à 23 sont installés dans
@@ -468,7 +498,7 @@ Les binaires des items 20 à 23 sont installés dans
 `BassManiacs.so.bak-20261213-*`) : redémarrer REAPER pour charger
 la dernière version, puis **IR LVL ≈ 0 dB** (l'ancienne
 compensation faussait les réglages sauvegardés d'environ −14 dB),
-faire le tour des six peaux via STYLE (item 23) et vérifier que
+faire le tour des sept peaux via STYLE (items 23/24) et vérifier que
 le preset utilisateur sauvegardé (item 22, ex. `SubDubBassman`
 dans le cycle ‹ › après les presets d'usine) revient tout seul
 au défilement, basculer les presets d'usine à niveau quasi

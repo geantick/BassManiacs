@@ -46,8 +46,11 @@ pendant l'écoute pousse les nouveaux réglages en direct (débounce
 200 ms côté client) — le moteur les applique au bloc suivant avec ses
 lissages anti-clic habituels.
 
-Latence perçue : ~0,35 s de marge initiale + le transport en
-local, davantage via Internet (gigue réseau). C'est une pré-écoute de
+Latence perçue : pipeline volontairement court (buffers de quelques
+dizaines de ms, item 33) — les réglages s'entendent quasi
+instantanément en local, hors latence de sortie de l'appareil audio
+(signalee sur la page), davantage via Internet (gigue réseau).
+C'est une pré-écoute de
 réglages sur fichier, **pas** un mode jeu en direct (pour jouer, prendre
 le standalone). Pause/reprise : la position jouée est mémorisée et le
 flux repart à cet endroit (pré-roll interne de 0,25 s pour chauffer les

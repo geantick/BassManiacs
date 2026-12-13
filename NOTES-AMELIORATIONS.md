@@ -701,6 +701,28 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     t=+1,5 s sans rupture, stop nettoyant la session (404 ensuite).
     Le rendu fichier (item 31) reste disponible en parallèle.
 
+33. ✅ **Latence de l'écoute live resserrée (13/12)** : retour
+    utilisateur — « plusieurs secondes » de délai perçu sur les
+    réglages en écoute live, perturbant pour régler à l'oreille.
+    Le pipeline d'origine accumulait : avance initiale serveur
+    0,35 s + file de session 256 blocs + seuil anti-inondation client
+    à 1,0 s d'avance + buffer de départ worklet 4096 échantillons +
+    débounce 200 ms. Resserrage complet : pipe stdout du moteur
+    réduite à 8 Ko (F_SETPIPE_SZ), file de session à 2 blocs de
+    8 Ko, avance initiale serveur 0,03 s, contre-pression client à
+    0,06 s d'avance, départ worklet à 1024 échantillons, débounce
+    40 ms. Au passage, **bug de suivi corrigé** : la position jouée
+    et l'avance étaient comptées en trames mélangeant la fréquence
+    du fichier (48 kHz) et celle de l'appareil (souvent 44,1 kHz) —
+    l'avance « trames » croissait alors indéfiniment et le client
+    mettait en tampon des secondes d'audio. Le worklet rééchantillonne
+    désormais en position fractionnaire (ratio fichier/appareil via
+    processorOptions) et rapporte la position en **secondes** ;
+    la page affiche la latence de sortie déclarée par l'appareil
+    (`outputLatency + baseLatency`). Délai réglage→flux mesuré au
+    socket après resserrage : ~7 ms (le reste est la latence de
+    sortie du navigateur/appareil, inhérente au live navigateur).
+
 ## Prochaine étape
 
 Les binaires des items 20 à 29 sont installés dans

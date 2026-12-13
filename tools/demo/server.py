@@ -18,6 +18,7 @@ un usage local ou derriere un reverse-proxy de confiance.
 """
 import argparse
 import base64
+import fcntl
 import glob
 import io
 import json
@@ -67,8 +68,16 @@ class LiveSession:
     def __init__(self, cmd):
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        # Pipe stdout du moteur reduit a 8 Ko (~21 ms d'audio) : sinon le
+        # moteur peut avoir ~170 ms d'avance non consommee (item 33).
+        try:
+            fcntl.fcntl(self.proc.stdout.fileno(), 1031, 8192)  # F_SETPIPE_SZ
+        except OSError:
+            pass
         self.write_lock = threading.Lock()
-        self.out_queue = queue.Queue(maxsize=256)
+        # File courte : un tweak doit arriver a l'oreille en ~150 ms,
+        # pas apres des secondes d'audio deja traite en attente (item 33).
+        self.out_queue = queue.Queue(maxsize=2)
         self.tmpdir = None
         header = self.proc.stderr.readline()
         if not header:
@@ -83,7 +92,7 @@ class LiveSession:
     def _pump(self):
         try:
             while True:
-                data = os.read(self.proc.stdout.fileno(), 16384)
+                data = os.read(self.proc.stdout.fileno(), 8192)
                 if not data:
                     break
                 self.out_queue.put(data)
@@ -158,7 +167,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache")
         self.end_headers()
         sr = session.sample_rate
-        initial_allowance = int(0.35 * sr)  # trames envoyees sans attente au depart
+        initial_allowance = int(0.03 * sr)  # avance initiale courte (item 33) : tweaks quasi immediats
         sent_frames = 0
         started = time.monotonic()
         try:

@@ -140,9 +140,10 @@
       <button class="action btn" id="liveBtn">▶ Écoute live</button>
       <button class="action btn secondary hidden" id="liveStopBtn">⏸ Pause</button>
       <span id="livePos" class="note"></span>
+      <span id="latencyInfo" class="note"></span>
     </div>
     <p class="note">Écoute live : le fichier est traité en continu par le serveur —
-       tournez les potards pendant l'écoute, le son suit (délai de diffusion ~0,3 s en local).</p>
+       tournez les potards pendant l'écoute, le son suit (délai de diffusion ~0,15 s en local).</p>
 
     <div id="result" class="hidden">
       <h2>Résultat</h2>
@@ -320,33 +321,45 @@ $("abProc").addEventListener("click", () => { $("procPlayer").src = procUrl; $("
 // ---------------- Écoute live (streaming de rendu, item 32) ----------------
 const WORKLET_SRC = `
 class BMLive extends AudioWorkletProcessor {
-  constructor() {
+  constructor(options) {
     super();
-    this.q = []; this.qSamples = 0; this.played = 0; this.started = false; this.msgCount = 0;
+    this.inputRate = (options && options.processorOptions && options.processorOptions.inputRate) || sampleRate;
+    this.buf = new Float32Array(0);
+    this.pos = 0;            // position de lecture FRACTIONNAIRE (trames du fichier)
+    this.playedSec = 0;      // secondes du fichier consommees
+    this.started = false; this.msgCount = 0;
     this.port.onmessage = (e) => {
-      if (e.data instanceof Float32Array) { this.q.push(e.data); this.qSamples += e.data.length / 2; }
+      if (e.data instanceof Float32Array) {
+        const nb = new Float32Array(this.buf.length + e.data.length);
+        nb.set(this.buf); nb.set(e.data, this.buf.length);
+        this.buf = nb;
+      }
     };
   }
   process(inputs, outputs) {
     const out = outputs[0]; const frames = out[0].length; const chCount = out.length;
-    if (!this.started && this.qSamples < 4096) return true;
+    const ratio = this.inputRate / sampleRate; // trames fichier par trame appareil
+    const buffered = this.buf.length / 2 - this.pos;
+    if (!this.started && buffered < 1024) return true; // depart court : quasi immediat
     this.started = true;
-    let pos = 0;
-    while (pos < frames && this.q.length > 0) {
-      const src = this.q[0];
-      const avail = Math.min(frames - pos, src.length / 2);
-      for (let c = 0; c < chCount; c++)
-        for (let i = 0; i < avail; i++)
-          out[c][pos + i] = src[i * 2 + Math.min(c, 1)];
-      this.q[0] = src.subarray(avail * 2);
-      if (this.q[0].length === 0) this.q.shift();
-      this.qSamples -= avail;
-      pos += avail;
+    for (let i = 0; i < frames; i++) {
+      const srcPos = this.pos + i * ratio;
+      const i0 = Math.floor(srcPos); const frac = srcPos - i0;
+      for (let c = 0; c < chCount; c++) {
+        const cc = Math.min(c, 1);
+        const a = this.buf[i0 * 2 + cc] || 0;
+        const b = this.buf[i0 * 2 + 2 + cc] || 0;
+        out[c][i] = a + (b - a) * frac;
+      }
     }
-    for (let i = pos; i < frames; i++)
-      for (let c = 0; c < chCount; c++) out[c][i] = 0;
-    this.played += frames;
-    if (++this.msgCount >= 16) { this.msgCount = 0; this.port.postMessage({ played: this.played }); }
+    this.pos += frames * ratio;
+    this.playedSec += frames / sampleRate;
+    if (this.pos > 16384) {
+      const drop = Math.floor(this.pos);
+      this.buf = this.buf.subarray(drop * 2);
+      this.pos -= drop;
+    }
+    if (++this.msgCount >= 16) { this.msgCount = 0; this.port.postMessage({ playedSec: this.playedSec }); }
     return true;
   }
 }
@@ -354,7 +367,7 @@ registerProcessor("bassmaniacs-live", BMLive);
 `;
 
 let audioCtx = null, workletNode = null, liveId = null, liveAbort = null;
-let livePlaying = false, liveSr = 48000, livePlayed = 0, liveSent = 0;
+let livePlaying = false, liveSr = 48000, livePlayedSec = 0, liveSentSec = 0;
 let livePosSec = 0, liveStartOffset = 0, liveDurationSec = 0, liveTimer = null;
 let liveSettingsTimer = null;
 
@@ -366,7 +379,7 @@ function updateLiveUi() {
   $("liveBtn").classList.toggle("hidden", livePlaying);
   $("liveStopBtn").classList.toggle("hidden", !livePlaying);
   if (livePlaying)
-    $("livePos").textContent = fmtTime(liveStartOffset + livePlayed / liveSr) +
+    $("livePos").textContent = fmtTime(liveStartOffset + livePlayedSec) +
       " / " + fmtTime(liveDurationSec) + " — en direct";
   else if (livePosSec > 0)
     $("livePos").textContent = "En pause à " + fmtTime(livePosSec);
@@ -381,10 +394,14 @@ async function ensureCtx(sr) {
   const blob = new Blob([WORKLET_SRC], { type: "application/javascript" });
   await audioCtx.audioWorklet.addModule(URL.createObjectURL(blob));
   workletNode = new AudioWorkletNode(audioCtx, "bassmaniacs-live",
-                                     { numberOfChannels: 2, channelCount: 2 });
+                                     { numberOfChannels: 2, channelCount: 2,
+                                       processorOptions: { inputRate: sr } });
   workletNode.connect(audioCtx.destination);
+  const latMs = Math.round(((audioCtx.outputLatency || 0) + (audioCtx.baseLatency || 0)) * 1000);
+  $("latencyInfo").textContent = "Latence de sortie appareil : ~" + latMs + " ms" +
+    (audioCtx.sampleRate !== sr ? " (appareil " + audioCtx.sampleRate + " Hz, rééchantillonné)" : "");
   workletNode.port.onmessage = (e) => {
-    if (e.data && e.data.played !== undefined) livePlayed = e.data.played;
+    if (e.data && e.data.playedSec !== undefined) livePlayedSec = e.data.playedSec;
   };
 }
 
@@ -396,7 +413,7 @@ function queueLiveSettings() {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: liveId, settings: currentSettings() }),
     }).catch(() => {});
-  }, 200);
+  }, 40); // debounce court (item 33)
 }
 ["s-gain","s-bass","s-mid","s-treble","s-irgain","s-volume"].forEach((id) =>
   $(id).addEventListener("input", queueLiveSettings));
@@ -407,7 +424,7 @@ function queueLiveSettings() {
 async function stopLive(sendStop) {
   if (liveAbort) { liveAbort.abort(); liveAbort = null; }
   if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
-  if (livePlaying) livePosSec = liveStartOffset + livePlayed / liveSr;
+  if (livePlaying) livePosSec = liveStartOffset + livePlayedSec;
   const wasLive = livePlaying;
   livePlaying = false;
   if (liveId && sendStop) {
@@ -441,7 +458,7 @@ $("liveBtn").addEventListener("click", async () => {
     liveSr = startData.sampleRate;
     liveDurationSec = startData.totalSamples / liveSr;
     liveStartOffset = startData.startSec || 0;
-    livePlayed = 0; liveSent = 0;
+    livePlayedSec = 0; liveSentSec = 0;
     await ensureCtx(liveSr);
     await audioCtx.resume();
     const streamResp = await fetch("/api/live-stream?id=" + liveId, { signal: (liveAbort = new AbortController()).signal });
@@ -453,8 +470,8 @@ $("liveBtn").addEventListener("click", async () => {
     const reader = streamResp.body.getReader();
     let carry = new Uint8Array(0);
     for (;;) {
-      while (liveId && (liveSent - livePlayed) > liveSr * 1.0)
-        await new Promise((r) => setTimeout(r, 60)); // contre-pression : ne pas inonder le worklet
+      while (liveId && (liveSentSec - livePlayedSec) > 0.06)
+        await new Promise((r) => setTimeout(r, 20)); // contre-pression serree : tweaks quasi immediats (item 33)
       const { done, value } = await reader.read();
       if (done) break;
       const merged = new Uint8Array(carry.length + value.length);
@@ -463,7 +480,7 @@ $("liveBtn").addEventListener("click", async () => {
       carry = merged.slice(usable);
       if (usable > 0) {
         const f32 = new Float32Array(merged.buffer.slice(0, usable));
-        liveSent += f32.length / 2;
+        liveSentSec += (f32.length / 2) / liveSr;
         workletNode.port.postMessage(f32, [f32.buffer]);
       }
     }

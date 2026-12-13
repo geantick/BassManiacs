@@ -64,6 +64,23 @@ Endpoints associés :
 - `POST /api/live/settings` `{id, settings}` → réglages poussés en direct
 - `POST /api/live/stop` `{id}` → fin de session (nettoyage inclus)
 
+## Hébergement gratuit — options
+
+- **GitHub Pages (gratuit)** : la page est dans `docs/index.html` (avec
+  `docs/demo-loop.mp3`, boucle de 20 s préchargée par défaut sur la page).
+  Dans le dépôt GitHub : *Settings → Pages → Deploy from a branch →
+  `master` / `docs`*. La vitrine et les téléchargements fonctionnent,
+  mais le rendu/live exigent ce serveur Python : exposer ce serveur
+  (ci-dessous) et ouvrir la page Pages avec `?api=https://<url-du-serveur>`
+  une fois — l'adresse est mémorisée (localStorage) et tous les appels
+  API/download l'utilisent.
+- **Serveur de démo à la maison (gratuit)** : laisser tourner
+  `server.py` et l'exposer en HTTPS via un tunnel (ex. Cloudflare
+  Tunnel) — aucune ouverture de port, URL publique quand la machine
+  est allumée. L'onglet Actions/le dépôt public héberge le code.
+- **Petite VM gratuite** (ex. Oracle Cloud Free Tier) : déployer tel
+  quel (Python + ffmpeg + binaire de rendu compilé sur la VM).
+
 ## Hébergement public — points d'attention
 
 - Le serveur n'a **ni authentification ni TLS** : l'héberger derrière

@@ -40,7 +40,7 @@ from urllib.parse import parse_qs, urlparse
 DEMO_DIR = Path(__file__).resolve().parent
 ROOT = DEMO_DIR.parent.parent
 RENDERER = DEMO_DIR / "bassmaniacs-render"
-INDEX = DEMO_DIR / "index.html"
+INDEX = ROOT / "docs" / "index.html"  # page unique, servie aussi par GitHub Pages (dossier docs/)
 MAX_AUDIO_BYTES = 32 * 1024 * 1024
 ALLOWED_EXTS = {".wav", ".aif", ".aiff", ".flac"}
 
@@ -279,6 +279,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path in ("/", "/index.html"):
                 self.send_bytes(INDEX.read_bytes(), "text/html; charset=utf-8")
+            elif path == "/demo-loop.mp3":
+                loop_path = ROOT / "docs" / "demo-loop.mp3"
+                if loop_path.exists():
+                    self.send_bytes(loop_path.read_bytes(), "audio/mpeg")
+                else:
+                    self.send_json({"error": "boucle de demo absente"}, 404)
             elif path == "/icon.png":
                 candidates = sorted(glob.glob(str(ROOT / "dist" / "*" / "share/icons/hicolor/256x256/apps/bassmaniacs.png")))
                 icon = Path(candidates[0]) if candidates else ROOT / "Source" / "bassmaniacs.png"

@@ -737,6 +737,27 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     MP3 + l'IR EBS 410 : session live OK (flux cadencé), rendu
     fichier OK (niveau au dixième de dB près de la référence WAV).
 
+35. ✅ **Boucle de démo par défaut + page hébergeable gratuitement
+    (13/12)** : la page charge désormais une boucle de démonstration
+    pré-enregistrée (`docs/demo-loop.mp3`, 20 s extraites de
+    l'enregistrement de l'utilisateur, fondues en tête/queue) :
+    dès l'ouverture, le lecteur d'origine est prêt, « Traiter » et
+    l'écoute live fonctionnent sans dépôt de fichier (repli
+    `getSelectedAudioFile()` sur la boucle embarquée) ; déposer son
+    propre fichier la remplace. La page a déménagé dans `docs/`
+    (source unique, servie aussi par `server.py`) pour être
+    hébergeable en **GitHub Pages gratuit** depuis le dépôt public :
+    vitrine + téléchargements y fonctionnent tels quels, et le
+    rendu/live s'y branchent via `?api=<url-du-serveur>` (mémorisé
+    en localStorage, tous les appels API/downloads sont préfixés
+    par `API_BASE`). Le serveur de rendu reste à héberger ailleurs
+    (machine personnelle exposée par tunnel HTTPS type Cloudflare
+    Tunnel offert par Cloudflare, ou VM gratuite type Oracle Cloud
+    Free Tier) — voir `tools/demo/README.md`, section hébergement.
+    Vérifié : page servie avec la note de boucle, `demo-loop.mp3`
+    en 200 audio/mpeg, session live démarrée sur la boucle
+    téléchargée via HTTP (960000 échantillons), syntaxe JS OK.
+
 ## Prochaine étape
 
 Les binaires des items 20 à 29 sont installés dans

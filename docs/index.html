@@ -85,6 +85,7 @@
       </div>
     </div>
     <audio id="origPlayer" controls class="hidden"></audio>
+    <div id="defaultLoopNote" class="note hidden">Boucle de démonstration préchargée — déposez votre fichier pour la remplacer.</div>
 
     <div class="row">
       <div class="field">
@@ -176,6 +177,14 @@ if (REPO_URL) {
   document.getElementById("dl-mac").removeAttribute("href");
 }
 
+// Base du serveur de rendu : meme origine par defaut ; sur une page statique
+// (GitHub Pages), passer ?api=https://<serveur-de-demo> une fois (memorise
+// en localStorage) pour que presets/rendu/live continuent de fonctionner.
+const urlParams = new URLSearchParams(location.search);
+if (urlParams.get("api")) localStorage.setItem("bm_api", urlParams.get("api"));
+const API_BASE = (localStorage.getItem("bm_api") || "").replace(/\/$/, "");
+document.querySelectorAll('a[href^="/download/"]').forEach((a) => { a.href = API_BASE + a.getAttribute("href"); });
+
 const $ = (id) => document.getElementById(id);
 const dbToRawGain = (db) => Math.pow(10, db / 20) / 1.5;
 const rawToGainDb = (v) => 20 * Math.log10(Math.max(v, 1e-6) * 1.5);
@@ -258,6 +267,7 @@ function currentSettings() {
 
 $("audioFile").addEventListener("change", () => {
   stopLive(true); livePosSec = 0; updateLiveUi(); // nouveau fichier : session live obsolete
+  $("defaultLoopNote").classList.add("hidden");
   const f = $("audioFile").files[0];
   $("renderBtn").disabled = !f;
   if (f) {
@@ -275,7 +285,7 @@ $("preset").addEventListener("change", () => {
 });
 
 $("renderBtn").addEventListener("click", async () => {
-  const audioFile = $("audioFile").files[0];
+  const audioFile = await getSelectedAudioFile();
   if (!audioFile) return;
   const status = $("status");
   const btn = $("renderBtn");
@@ -289,7 +299,7 @@ $("renderBtn").addEventListener("click", async () => {
     };
     const irFile = $("irFile").files[0];
     if (irFile) body.ir = { filename: irFile.name, base64: await fileToBase64(irFile) };
-    const response = await fetch("/api/render", {
+    const response = await fetch(API_BASE + "/api/render", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -409,7 +419,7 @@ function queueLiveSettings() {
   if (!liveId || !livePlaying) return;
   clearTimeout(liveSettingsTimer);
   liveSettingsTimer = setTimeout(() => {
-    fetch("/api/live/settings", {
+    fetch(API_BASE + "/api/live/settings", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: liveId, settings: currentSettings() }),
     }).catch(() => {});
@@ -429,7 +439,7 @@ async function stopLive(sendStop) {
   livePlaying = false;
   if (liveId && sendStop) {
     const id = liveId;
-    fetch("/api/live/stop", { method: "POST", headers: { "Content-Type": "application/json" },
+    fetch(API_BASE + "/api/live/stop", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id }) }).catch(() => {});
   }
   liveId = null;
@@ -439,7 +449,7 @@ async function stopLive(sendStop) {
 $("liveStopBtn").addEventListener("click", () => stopLive(true));
 
 $("liveBtn").addEventListener("click", async () => {
-  const audioFile = $("audioFile").files[0];
+  const audioFile = await getSelectedAudioFile();
   const status = $("status");
   if (!audioFile) { status.textContent = "Choisissez d'abord un fichier audio."; return; }
   $("liveBtn").disabled = true;
@@ -449,7 +459,7 @@ $("liveBtn").addEventListener("click", async () => {
                    ir: null, settings: currentSettings(), offsetSec: livePosSec };
     const irFile = $("irFile").files[0];
     if (irFile) body.ir = { filename: irFile.name, base64: await fileToBase64(irFile) };
-    const startResp = await fetch("/api/live/start", {
+    const startResp = await fetch(API_BASE + "/api/live/start", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body) });
     const startData = await startResp.json();
@@ -461,7 +471,7 @@ $("liveBtn").addEventListener("click", async () => {
     livePlayedSec = 0; liveSentSec = 0;
     await ensureCtx(liveSr);
     await audioCtx.resume();
-    const streamResp = await fetch("/api/live-stream?id=" + liveId, { signal: (liveAbort = new AbortController()).signal });
+    const streamResp = await fetch(API_BASE + "/api/live-stream?id=" + liveId, { signal: (liveAbort = new AbortController()).signal });
     if (!streamResp.ok || !streamResp.body) throw new Error("flux live indisponible");
     livePlaying = true;
     updateLiveUi();
@@ -493,7 +503,7 @@ $("liveBtn").addEventListener("click", async () => {
     livePlaying = false;
     if (liveId && !wasLive) { /* deja nettoye par stopLive */ }
     else if (liveId) { const id = liveId; liveId = null;
-      fetch("/api/live/stop", { method: "POST", headers: { "Content-Type": "application/json" },
+      fetch(API_BASE + "/api/live/stop", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id }) }).catch(() => {}); }
     if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
     $("liveBtn").disabled = false;
@@ -501,7 +511,30 @@ $("liveBtn").addEventListener("click", async () => {
   }
 });
 
-fetch("/api/presets")
+let demoLoopFile = null;
+async function getSelectedAudioFile() {
+  const f = $("audioFile").files[0];
+  if (f) return f;
+  if (!demoLoopFile) {
+    const r = await fetch(API_BASE + "/demo-loop.mp3");
+    if (!r.ok) return null;
+    const b = await r.blob();
+    demoLoopFile = new File([b], "demo-loop.mp3", { type: b.type || "audio/mpeg" });
+  }
+  return demoLoopFile;
+}
+
+(async () => { // boucle de demo prechargee : pret a traiter/ecouter sans depot
+  try {
+    const player = $("origPlayer");
+    player.src = API_BASE + "/demo-loop.mp3";
+    player.classList.remove("hidden");
+    $("renderBtn").disabled = false;
+    $("defaultLoopNote").classList.remove("hidden");
+  } catch (e) { /* pas de boucle : depot manuel requis */ }
+})();
+
+fetch(API_BASE + "/api/presets")
   .then((r) => r.json())
   .then((list) => {
     presets = list;

@@ -474,7 +474,9 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         hpA[m] = std::exp (-2.0f * juce::MathConstants<float>::pi * modelHpFc[m]
                            / ((float) getSampleRate() * oversampling.getOversamplingFactor()));
 
-    const auto upSamples = (float) juce::jmax<size_t> (upBlock.getNumSamples(), 1);
+    // (pas de jmax<size_t> explicite : sur ARM/NEON il resoud vers l'overload
+    // SIMDRegister non instancie pour size_t — erreur vue en CI macOS, item 36)
+    const auto upSamples = (float) juce::jmax (upBlock.getNumSamples(), (size_t) 1);
     const float driveMixPrev = (float) driveMixPrevBlock;
     const float driveMixCurr = (float) smoothedDriveMix;
     const float ampMixPrev = (float) ampMixPrevBlock;
@@ -484,7 +486,7 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     for (size_t ch = 0; ch < upBlock.getNumChannels(); ++ch)
     {
         float* data = upBlock.getChannelPointer(ch);
-        const int chan = (int) juce::jmin<size_t> (ch, 1);
+        const int chan = (int) juce::jmin (ch, (size_t) 1);
         float rampT = 0.0f;
 
         for (size_t s = 0; s < upBlock.getNumSamples(); ++s)

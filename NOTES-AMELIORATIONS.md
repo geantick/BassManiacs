@@ -758,6 +758,25 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     en 200 audio/mpeg, session live démarrée sur la boucle
     téléchargée via HTTP (960000 échantillons), syntaxe JS OK.
 
+36. ✅ **CI macOS : `jmax<size_t>` explicite casse ARM/NEON (13/12)** :
+    premier run GitHub Actions (déclenché par le push de
+    l'utilisateur sur `geantick/BassManiacs`) : Linux ✅, Windows ✅,
+    macOS ❌ à l'étape Build après 190 s. Log communiqué par
+    l'utilisateur : erreur `implicit instantiation of undefined
+    template 'juce::dsp::SIMDNativeOps<unsigned long>'` depuis
+    `PluginProcessor.cpp:477` — `juce::jmax<size_t>(...)` explicite
+    résout vers l'overload SIMDRegister de `juce_dsp.h`, non instancié
+    pour `size_t` sur le chemin NEON d'Apple Silicon (invisible sous
+    GCC x86_64 et MSVC où les deux overloads ne se télescopent pas de
+    la même façon). Correctif : déduction de type simple
+    (`juce::jmax(..., (size_t) 1)` / `jmin` idem, les deux seules
+    occurrences du motif dans le plugin) + commentaire. Build Linux
+    revérifié localement (aucun changement de comportement x86).
+    Les artefacts Linux/Windows du run fautif sont récupérables
+    dans l'onglet Actions ; le run suivant (après push du correctif)
+    doit valider macOS — surveiller d'éventuelles erreurs NEON
+    suivantes dans les TU non encore compilés au moment de l'arrêt.
+
 ## Prochaine étape
 
 Les binaires des items 20 à 29 sont installés dans

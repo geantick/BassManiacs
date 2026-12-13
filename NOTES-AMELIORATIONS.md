@@ -606,6 +606,38 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     proche du régime correct). Instrumentation temporaire retirée.
     Binaire installé.
 
+30. ✅ **Standalone Linux packagé + workflow CI Windows/macOS (13/12)** :
+    phase suivante demandée par l'utilisateur (« Linux en local, et
+    essayons le workflow pour les autres »).
+    - **CMakeLists.txt** (nouveau, en parallèle du .jucer qui reste la
+      référence Projucer) : `juce_add_plugin` VST3+Standalone,
+      JUCE 8.0.12 via FetchContent, `NEEDS_CURL TRUE` (indispensable
+      sous Linux : JUCE ne lie libcurl que sur demande explicite,
+      sinon références indéfinies au link), `COPY_PLUGIN_AFTER_BUILD
+      FALSE`. Build local complet vérifié (mêmes commandes que la CI,
+      avec `FETCHCONTENT_SOURCE_DIR_JUCE=/home/tom/soft/JUCE` et les
+      headers X11 extraits dans /tmp faute de -dev installés) :
+      standalone + VST3 liés, harnais niveaux identique au build
+      Projucer au centième de dB.
+    - **`.github/workflows/build.yml`** : jobs ubuntu-22.04 /
+      windows-latest / macos-latest (universel arm64+x86_64, non
+      signé), artefacts Standalone+VST3. YAML validé localement ;
+      le job Linux rejoue exactement les commandes testées ici
+      (deps apt dont libcurl4-openssl-dev). **Non encore exécuté** :
+      aucun remote GitHub sur ce dépôt (pas de `gh` non plus) —
+      à pousser par l'utilisateur (repo vide + `git remote add
+      origin … && git push -u origin master`), premier run à
+      surveiller côté Windows/macOS.
+    - **`tools/package-linux.sh`** : assemble
+      `dist/BassManiacs-<version>-linux-x86_64.tar.xz` (13 Mo) depuis
+      le build LinuxMakefile : binaire standalone, bundle VST3,
+      lanceur .desktop, icône 256×256 (ffmpeg depuis l'artwork),
+      presets d'exemple du dossier utilisateur, README (dépendances
+      runtime) et `install.sh` (installation ~/.local + ~/.vst3 +
+      ~/.local/share, presets copiés sans écraser). `dist/` ajouté
+      au .gitignore. Paquet du 13/12 testé : archive vérifiée,
+      standalone packagé lancé 8 s sans crash.
+
 ## Prochaine étape
 
 Les binaires des items 20 à 29 sont installés dans

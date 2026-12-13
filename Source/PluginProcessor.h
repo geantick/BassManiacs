@@ -69,6 +69,12 @@ private:
     
     std::atomic<bool> irIsLoaded { false };
     std::atomic<bool> isDriveMode { true };
+    // Compensation de niveau de l'IR chargée (linéaire), recalculée à chaque
+    // chargement selon la réponse passe-bas de l'IR (voir
+    // computeIrCompensationGain) ; presetTrimGain = trim interne du preset
+    // d'usine actif (1.0 = aucun).
+    std::atomic<double> irCompensationGain { 8.0 }; // défaut historique si calcul impossible
+    std::atomic<float> presetTrimGain { 1.0f };
     juce::dsp::Oversampling<float> oversampling;
     juce::dsp::Convolution cabinetSim;
     
@@ -78,6 +84,7 @@ juce::File currentDirectory;
 juce::Array<juce::File> irFiles;
 int currentIRIndex = -1;
 void updateIRList(const juce::File& file);
+double computeIrCompensationGain (const juce::File& file); // calibration passe-bas (notes, item 20)
     
     // On définit le type de filtre : un duplicateur qui gère le mono vers stéréo
     using FilterType = juce::dsp::IIR::Filter<float>;
@@ -118,7 +125,8 @@ void updateIRList(const juce::File& file);
     double lastToneStackSampleRate { 0.0 };
     bool toneStackIsInitialised { false };
     double smoothedGain { -1.0 };
-    double smoothedIrGain { -1.0 }; // linéaire, inclut la compensation JUCE x8
+    double smoothedIrGain { -1.0 }; // linéaire, inclut la compensation IR calibrée
+    double smoothedPresetTrim { -1.0 }; // linéaire, trim interne du preset
 
     // Tier 2 : préampli multi-étages (HP de couplage 1 pôle entre étages)
     // et sag d'alimentation (enveloppe des graves -> gain post-drive)
@@ -135,6 +143,8 @@ void updateIRList(const juce::File& file);
         bool ampBassman;   // false = SVT, true = Bassman
         int midFreq;       // index du sélecteur SVT (0..4)
         bool ultraLo, ultraHi, presenceOn, brightOn;
+        float trimDb;      // compensation de niveau propre au preset (interne, pas un knob) :
+                           // RMS aligné sur Clean DI, mesuré au harnais (13/12, item 20)
     };
     static const Preset presets[];
     int currentPresetIndex { -1 }; // -1 = réglages libres ("Custom" ou preset utilisateur)

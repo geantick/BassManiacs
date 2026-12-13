@@ -323,23 +323,66 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     chemins. Build Release revérifié après resave, harnais vert,
     capture avec label « v1.1.0 ».
 
+20. ✅ **Niveaux de sortie des presets contrôlés + compensation IR
+    recalibrée (13/12)** : constat à l'écoute (enregistrement basse à
+    pic −20,6 dBFS) — la plupart des presets sortaient dans le rouge,
+    l'utilisateur devait redescendre IR LVL/VOL à chaque fois. Mesures
+    au harnais (extrait réel 60 s, IR EBS 410, limiteur off) : écart de
+    **16,6 dB RMS** entre presets (Clean DI −14,7 → SVT Growl +2,0 dBFS,
+    pics jusqu'à +11,8 dBFS) et, avant même les presets, **+15 dB RMS**
+    dus à l'IR seule (Clean DI avec IR vs sans IR). Deux causes :
+    (a) aucun alignement de niveau entre presets (la saturation
+    multi-étages + makeup ×1,35/×1,50 pousse les presets Drive bien
+    au-dessus des Clean) ; (b) la compensation IR fixe ×8 suppose un
+    signal décorrélé large bande (gain JUCE −18 dB), alors qu'une basse
+    réelle obtient ~−4 dB dans la passe-bas 80-125 Hz de l'IR
+    normalisée → ~+14 dB de trop, pour toutes les IR du pack Shift
+    Line (+13,5 à +17,1 dB mesurés sur les 12). Correctifs :
+    (a) champ `trimDb` interne par preset (pas un knob, ne touche pas
+    VOLUME/IR_GAIN/PAD — philosophie items 15/16 préservée), appliqué
+    après l'IR avec le Volume, lissé ~20 ms, persisté en session et
+    dans les presets utilisateur (attribut `presetTrimDb`, repli sur
+    l'index du preset pour les anciennes sessions). Valeurs mesurées
+    au harnais, entrée normalisée pic −12 dBFS, RMS aligné sur
+    Clean DI : Finger −8,3 / Pick −10,0 / Modern −11,2 / Sub Dub −3,8 /
+    Slap −7,7 / Growl −11,8 / SVT Sub −0,8 / Tweed −6,7 / Bright −0,5 dB.
+    (b) `computeIrCompensationGain()` : à chaque chargement d'IR, DFT
+    directe (80/100/125 Hz, moyenne géométrique × facteur JUCE exact
+    0,125/√Σh²), compensation = inverse, bornée [0,25..16] — la
+    passe-bas de l'IR sort à 0 dB quel que soit le niveau de sweep
+    d'origine. Validé sur les 12 IR du pack (écart-type 0,47 dB vs
+    niveaux harnais). Résultats harnais après correctif : à l'entrée
+    standardisée, les 10 presets à ±0,1 dB RMS (pics ≤ −8,4 dBFS) ;
+    sur l'enregistrement réel de l'utilisateur, écart résiduel max
+    5,1 dB (les Drive saturent déjà à bas niveau d'entrée, les Clean
+    sont linéaires — physique incompressible avec un trim fixe ; pics
+    ≤ −13,8 dBFS, plus rien dans le rouge) ; sans IR, alignement à
+    0,5 dB et bascule IR↔secours à ~1 dB près (au lieu de ~15).
+    Entrée très chaude (pic −3,3) + limiteur : plafond −1 dB respecté.
+    ⚠️ Les sessions/presets sauvegardés avant cet item ont leur
+    IR LVL calibré à l'ancienne compensation (ex. −13 dB) : après
+    mise à jour, remettre IR LVL autour de 0 dB. Version inchangée
+    (1.1.0) : bump à faire après validation à l'écoute (il faut
+    restaurer les dépendances `/tmp/opencode/juce-deps` pour un build
+    propre — cf. l'en-tête de ces notes ; le build du 13/12 a été
+    incrémental sur les objets de décembre, seuls Processor/Editor
+    recompilés, installation non faite REAPER ouvert).
+
 ## Prochaine étape
 
-Tester dans REAPER (redémarrer REAPER pour recharger le binaire
-installé dans `~/.vst3/BassManiacs.vst3/`, l'installation atomique
-cf. ci-dessus ne crash pas le processus en cours mais ne recharge
-pas le nouveau code dans l'instance déjà ouverte) : basculer peau
-STYLE (textes lisibles en Luxury, peau conservée après réouverture),
-bouton DRIVE visible, IR `.aif/.flac` dans la navigation ‹ ›,
-switch AMP SVT/Bassman et ses options (Ultra Lo/Hi, sélecteur
-médiums, Pad/LED clip, Presence/Bright, cab de secours sans IR),
-écouter les presets SVT Growl/Sub et Bassman Tweed/Bright,
-**ré-écouter/re-voicer les presets Drive** après le préampli
-multi-étages + sag (item 14) et le tone stack Bassman réel
-(item 17), surveiller LIM GR/OUT, vérifier SAVE/LOAD PRESET
-(item 18, redimensionner la fenêtre si elle est restée à 350 px)
-et le label « v1.1.0 » (item 19).
+Installer le binaire du 13/12 (item 20, buildé mais **non installé** :
+REAPER tournait pendant le build) puis redémarrer REAPER pour le
+charger. À l'écoute : remettre **IR LVL ≈ 0 dB** (l'ancienne
+compensation faussait les réglages sauvegardés d'environ −14 dB),
+basculer les presets d'usine à niveau quasi constant (vérifier
+LIM GR/OUT, plus rien dans le rouge), comparer avec/sans IR
+(écart ~1 dB attendu), puis la checklist précédente (peaux, DRIVE,
+AMP SVT/Bassman et options, presets Growl/Sub/Tweed/Bright,
+SAVE/LOAD PRESET). **Ré-écouter/re-voicer les presets Drive** après
+le préampli multi-étages + sag (item 14) et le tone stack Bassman
+réel (item 17) — le limiteur se déclenchant moins, le caractère
+peut s'ouvrir. Bump de version après validation (item 20).
 Pistes restantes : aucune du backlog d'origine — tout est fait
 (Tier 1 item 12, metering 13, Tier 2 items 14+17, presets 15/16/18,
-bump 19). Restent les ajustements à l'écoute (re-voicing presets)
-et les idées neuves à inventer ensemble.
+niveaux 20, bump 19). Restent les ajustements à l'écoute
+(re-voicing presets) et les idées neuves à inventer ensemble.

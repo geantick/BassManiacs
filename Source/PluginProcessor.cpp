@@ -80,17 +80,19 @@ juce::AudioProcessorValueTreeState::ParameterLayout BassmaniacsAudioProcessor::c
 //==============================================================================
 const BassmaniacsAudioProcessor::Preset BassmaniacsAudioProcessor::presets[] =
 {
-    // nom            Gain  Bass   Mid   Treble Drive  Bassman MidFq UltraLo UltraHi Pres  Bright
-    { "Clean DI",       2.0f, 0.55f, 0.50f, 0.50f, false, false, 2, false, false, false, false },
-    { "Finger Classic", 3.0f, 0.65f, 0.50f, 0.45f, true,  false, 2, false, false, false, false },
-    { "Pick Attack",    4.5f, 0.50f, 0.60f, 0.75f, true,  false, 3, false, true,  false, false },
-    { "Modern Drive",   7.0f, 0.60f, 0.45f, 0.60f, true,  false, 2, false, true,  false, false },
-    { "Sub Dub",        2.5f, 0.85f, 0.35f, 0.30f, true,  false, 0, true,  false, false, false },
-    { "Slap Scoop",     3.5f, 0.75f, 0.25f, 0.70f, true,  false, 1, false, true,  false, false },
-    { "SVT Growl",      6.5f, 0.55f, 0.62f, 0.55f, true,  false, 1, false, true,  false, false },
-    { "SVT Sub",        3.0f, 0.80f, 0.40f, 0.35f, false, false, 0, true,  false, false, false },
-    { "Bassman Tweed",  4.5f, 0.60f, 0.55f, 0.60f, true,  true,  2, false, false, true,  true },
-    { "Bassman Bright", 2.5f, 0.50f, 0.50f, 0.70f, false, true,  2, false, false, true,  true },
+    // nom            Gain  Bass   Mid   Treble Drive  Bassman MidFq UltraLo UltraHi Pres  Bright Trim
+    // Trim = alignement RMS sur Clean DI mesuré au harnais (13/12, item 20) :
+    // extrait de basse réelle normalisé pic -12 dBFS, IR EBS 410, limiteur off.
+    { "Clean DI",       2.0f, 0.55f, 0.50f, 0.50f, false, false, 2, false, false, false, false,   0.0f },
+    { "Finger Classic", 3.0f, 0.65f, 0.50f, 0.45f, true,  false, 2, false, false, false, false,  -8.3f },
+    { "Pick Attack",    4.5f, 0.50f, 0.60f, 0.75f, true,  false, 3, false, true,  false, false, -10.0f },
+    { "Modern Drive",   7.0f, 0.60f, 0.45f, 0.60f, true,  false, 2, false, true,  false, false, -11.2f },
+    { "Sub Dub",        2.5f, 0.85f, 0.35f, 0.30f, true,  false, 0, true,  false, false, false,  -3.8f },
+    { "Slap Scoop",     3.5f, 0.75f, 0.25f, 0.70f, true,  false, 1, false, true,  false, false,  -7.7f },
+    { "SVT Growl",      6.5f, 0.55f, 0.62f, 0.55f, true,  false, 1, false, true,  false, false, -11.8f },
+    { "SVT Sub",        3.0f, 0.80f, 0.40f, 0.35f, false, false, 0, true,  false, false, false,  -0.8f },
+    { "Bassman Tweed",  4.5f, 0.60f, 0.55f, 0.60f, true,  true,  2, false, false, true,  true,   -6.7f },
+    { "Bassman Bright", 2.5f, 0.50f, 0.50f, 0.70f, false, true,  2, false, false, true,  true,   -0.5f },
 };
 
 int BassmaniacsAudioProcessor::getNumPresets() const
@@ -122,6 +124,7 @@ bool BassmaniacsAudioProcessor::saveUserPreset (const juce::File& file)
     auto xml = std::unique_ptr<juce::XmlElement> (apvts.copyState().createXml());
     if (xml == nullptr) return false;
     xml->setAttribute ("presetName", file.getFileNameWithoutExtension());
+    xml->setAttribute ("presetTrimDb", juce::Decibels::gainToDecibels (presetTrimGain.load()));
     if (currentIRFile.existsAsFile())
         xml->setAttribute ("currentIRFile", currentIRFile.getFullPathName());
     if (! xml->writeTo (file))
@@ -138,6 +141,8 @@ bool BassmaniacsAudioProcessor::loadUserPreset (const juce::File& file)
         return false;
     apvts.replaceState (juce::ValueTree::fromXml (*xml));
     currentPresetIndex = -1;
+    // Trim sauvegardé avec le preset utilisateur (1.0 si fichier antérieur à l'item 20)
+    presetTrimGain.store (juce::Decibels::decibelsToGain ((float) xml->getDoubleAttribute ("presetTrimDb", 0.0)));
     currentUserPresetName = xml->hasAttribute ("presetName") ? xml->getStringAttribute ("presetName")
                                                             : file.getFileNameWithoutExtension();
     const juce::File irFile (xml->getStringAttribute ("currentIRFile"));
@@ -173,6 +178,9 @@ void BassmaniacsAudioProcessor::applyPreset (int index)
     setParam ("ULTRA_HI", p.ultraHi ? 1.0f : 0.0f);
     setParam ("PRESENCE_ON", p.presenceOn ? 1.0f : 0.0f);
     setParam ("BRIGHT_ON", p.brightOn ? 1.0f : 0.0f);
+    // Trim de niveau propre au preset (interne) : sans lui, basculer de preset
+    // changeait le niveau de sortie de jusqu'à ~17 dB (constaté 13/12).
+    presetTrimGain.store (juce::Decibels::decibelsToGain (p.trimDb));
 
     currentPresetIndex = index;
 }
@@ -298,16 +306,31 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     }
 
     // Compensation du gain d'IR : JUCE normalise l'énergie de l'IR à
-    // 0.125/√Σh² (juce_Convolution.cpp), soit -18.06 dB systématiques.
-    // Le facteur x8 ramène le niveau RMS à celui du dry ; IR_GAIN (dB)
-    // permet ensuite d'ajuster. Lissage ~20 ms comme le gain de saturation.
-    const double irGainTarget = (double) juce::Decibels::decibelsToGain (irGainDb) * 8.0;
+    // 0.125/√Σh² (juce_Convolution.cpp), soit -18.06 dB pour un signal large
+    // bande décorrélé. Sur une basse réelle (fondamentales cohérentes dans
+    // la passe-bas de l'enceinte), le gain effectif de l'IR normalisée est
+    // plutôt ~-4 dB : l'ancien x8 fixe laissait donc +14 dB de trop (mesuré
+    // 13/12, item 20). irCompensationGain (recalculée par IR chargée) met
+    // la passe-bas 80-125 Hz à 0 dB ; IR_GAIN (dB) permet ensuite d'ajuster.
+    // Lissage ~20 ms comme le gain de saturation.
+    const double irGainTarget = (double) juce::Decibels::decibelsToGain (irGainDb) * irCompensationGain.load();
     if (smoothedIrGain < 0.0)
         smoothedIrGain = irGainTarget;
     else if (auto sr = getSampleRate(); sr > 0.0)
     {
         const auto alpha = 1.0 - std::exp (-(double) std::max (1, getBlockSize()) / (0.02 * sr));
         smoothedIrGain += (irGainTarget - smoothedIrGain) * alpha;
+    }
+
+    // Trim interne du preset d'usine (alignement RMS entre presets, item 20),
+    // lissé pareillement pour éviter les sauts de niveau au changement.
+    const double presetTrimTarget = presetTrimGain.load();
+    if (smoothedPresetTrim < 0.0)
+        smoothedPresetTrim = presetTrimTarget;
+    else if (auto sr = getSampleRate(); sr > 0.0)
+    {
+        const auto alpha = 1.0 - std::exp (-(double) std::max (1, getBlockSize()) / (0.02 * sr));
+        smoothedPresetTrim += (presetTrimTarget - smoothedPresetTrim) * alpha;
     }
 
     // 3. DSP - SATURATION SUR-ÉCHANTILLONNÉE x4 (anti-aliasing)
@@ -461,8 +484,8 @@ void BassmaniacsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         cabFallbackChain.process(context);
     }
 
-    // 5. VOLUME FINAL
-    buffer.applyGain(volRaw);
+    // 5. VOLUME FINAL (x trim interne du preset)
+    buffer.applyGain(static_cast<float>(volRaw * smoothedPresetTrim));
 
     // 6. LIMITER DE SÉCURITÉ (dernier maillon : protège aussi après le Volume)
     processLimiter (buffer, limiterOn);
@@ -864,6 +887,7 @@ void BassmaniacsAudioProcessor::getStateInformation (juce::MemoryBlock& destData
     if (currentIRFile.existsAsFile())
         xml->setAttribute ("currentIRFile", currentIRFile.getFullPathName());
     xml->setAttribute ("currentPreset", currentPresetIndex);
+    xml->setAttribute ("presetTrimDb", juce::Decibels::gainToDecibels (presetTrimGain.load()));
     xml->setAttribute ("currentUserPreset", currentUserPresetName);
     xml->setAttribute ("luxurySkin", luxurySkin ? 1 : 0);
     copyXmlToBinary (*xml, destData);
@@ -880,6 +904,14 @@ void BassmaniacsAudioProcessor::setStateInformation (const void* data, int sizeI
             // Métadonnée d'affichage uniquement : les paramètres restaurés
             // ci-dessus font foi (on ne ré-applique pas le preset).
             currentPresetIndex = xmlState->getIntAttribute ("currentPreset", -1);
+            // Trim : valeur sauvegardée si présente (sessions item 20+), sinon
+            // déduit de l'index du preset d'usine (anciennes sessions).
+            if (xmlState->hasAttribute ("presetTrimDb"))
+                presetTrimGain.store (juce::Decibels::decibelsToGain ((float) xmlState->getDoubleAttribute ("presetTrimDb", 0.0)));
+            else if (currentPresetIndex >= 0 && currentPresetIndex < getNumPresets())
+                presetTrimGain.store (juce::Decibels::decibelsToGain (presets[currentPresetIndex].trimDb));
+            else
+                presetTrimGain.store (1.0f);
             currentUserPresetName = xmlState->getStringAttribute ("currentUserPreset");
             luxurySkin = xmlState->getIntAttribute ("luxurySkin", 0) != 0;
 
@@ -933,6 +965,69 @@ void BassmaniacsAudioProcessor::loadPreviousIR()
     loadImpulseResponse(irFiles[currentIRIndex]);
 }
 
+// Compensation de niveau d'une IR (item 20, 13/12) : JUCE normalise
+// l'IR par 0.125/√Σh² (énergie) — référence large bande qui, sur une basse
+// réelle, laisse ~+14 dB de trop (gain effectif ~-4 dB dans la passe-bas
+// 80-125 Hz d'une enceinte plutôt que -18 dB). On recalibre ici : DFT
+// directe de l'IR brute, magnitude moyenne (par canal) à 80/100/125 Hz,
+// moyenne géométrique, multipliée par le facteur JUCE exact
+// (0.125/√max Σh²) ; la compensation met cette moyenne géométrique à 0 dB.
+// Validé sur le pack Shift Line (12 IR) : sortie Clean DI alignée à ±1 dB
+// de la voie sans IR (moyenne géométrique 80-125 Hz, écart-type 0,47 dB).
+// Borne de sécurité [0.25 .. 16] pour les IR dégénérées.
+double BassmaniacsAudioProcessor::computeIrCompensationGain (const juce::File& file)
+{
+    juce::AudioFormatManager manager;
+    manager.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader (manager.createReaderFor (file));
+    if (reader == nullptr) return 8.0; // repli historique
+
+    const int numChannels = juce::jlimit (1, 2, (int) reader->numChannels);
+    const int64_t maxLength = std::min<int64_t> (reader->lengthInSamples,
+                                                   (int64_t) (reader->sampleRate * 4.0)); // 4 s max suffisent
+    if (maxLength <= 0) return 8.0;
+
+    juce::AudioBuffer<float> buffer (numChannels, (int) maxLength);
+    reader->read (buffer.getArrayOfWritePointers(), numChannels, 0, (int) maxLength);
+
+    double maxSumSquared = 0.0;
+    for (int ch = 0; ch < numChannels; ++ch)
+    {
+        const float* d = buffer.getReadPointer (ch);
+        double sum = 0.0;
+        for (int64_t s = 0; s < maxLength; ++s) sum += (double) d[s] * d[s];
+        maxSumSquared = juce::jmax (maxSumSquared, sum);
+    }
+    if (maxSumSquared < 1.0e-12) return 1.0;
+    const double juceFactor = 0.125 / std::sqrt (maxSumSquared);
+
+    static const double freqs[] = { 80.0, 100.0, 125.0 };
+    double logSum = 0.0;
+    for (double f : freqs)
+    {
+        double magSum = 0.0;
+        const double step = -2.0 * juce::MathConstants<double>::pi * f / reader->sampleRate;
+        for (int ch = 0; ch < numChannels; ++ch)
+        {
+            const float* d = buffer.getReadPointer (ch);
+            double re = 0.0, im = 0.0;
+            for (int64_t s = 0; s < maxLength; ++s)
+            {
+                const double angle = step * (double) s;
+                re += (double) d[s] * std::cos (angle);
+                im += (double) d[s] * std::sin (angle);
+            }
+            magSum += std::sqrt (re * re + im * im);
+        }
+        const double mag = magSum / numChannels * juceFactor;
+        logSum += std::log (juce::jmax (mag, 1.0e-12));
+    }
+
+    const double geoMag = std::exp (logSum / 3.0);
+    if (geoMag <= 0.0) return 8.0;
+    return juce::jlimit (0.25, 16.0, 1.0 / geoMag);
+}
+
 // Modifie aussi ta fonction existante loadImpulseResponse :
 void BassmaniacsAudioProcessor::loadImpulseResponse(const juce::File& file)
 {
@@ -946,6 +1041,7 @@ void BassmaniacsAudioProcessor::loadImpulseResponse(const juce::File& file)
     currentIRName = file.getFileNameWithoutExtension();
     currentIRFile = file;
     irIsLoaded = true;
+    irCompensationGain.store (computeIrCompensationGain (file));
     
     if (currentDirectory != file.getParentDirectory())
         updateIRList(file);

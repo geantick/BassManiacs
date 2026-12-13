@@ -36,6 +36,29 @@ Les valeurs sont les unités brutes de l'APVTS (gain 0..10, tons 0..1,
 volume 0..1, irgain en dB, booléens 0/1 ; `--amp-lowman` 1 = modèle
 Tweed/Lowman, 0 = Stack).
 
+## Écoute live (item 32)
+
+Le bouton **▶ Écoute live** de la page démarre un flux de rendu continu :
+le serveur traite le fichier en temps réel (moteur en mode `--stream`,
+trames de réglages sur stdin) et l'envoie au navigateur, qui le joue via
+un AudioWorklet alimenté en PCM. Tourner un potard ou changer de preset
+pendant l'écoute pousse les nouveaux réglages en direct (débounce
+200 ms côté client) — le moteur les applique au bloc suivant avec ses
+lissages anti-clic habituels.
+
+Latence perçue : ~0,35 s de marge initiale + le transport en
+local, davantage via Internet (gigue réseau). C'est une pré-écoute de
+réglages sur fichier, **pas** un mode jeu en direct (pour jouer, prendre
+le standalone). Pause/reprise : la position jouée est mémorisée et le
+flux repart à cet endroit (pré-roll interne de 0,25 s pour chauffer les
+états du plugin, la sortie démarre exactement à la position demandée).
+
+Endpoints associés :
+- `POST /api/live/start` `{audio, ir, settings, offsetSec}` → `{id, sampleRate, totalSamples, startSec}`
+- `GET  /api/live-stream?id=…` → PCM float32 stéréo entrelacé, cadencé temps réel
+- `POST /api/live/settings` `{id, settings}` → réglages poussés en direct
+- `POST /api/live/stop` `{id}` → fin de session (nettoyage inclus)
+
 ## Hébergement public — points d'attention
 
 - Le serveur n'a **ni authentification ni TLS** : l'héberger derrière

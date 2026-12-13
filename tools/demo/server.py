@@ -21,14 +21,19 @@ import base64
 import glob
 import io
 import json
+import os
+import queue
+import struct
 import subprocess
 import sys
 import tarfile
 import tempfile
 import threading
+import time
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 DEMO_DIR = Path(__file__).resolve().parent
 ROOT = DEMO_DIR.parent.parent
@@ -49,6 +54,67 @@ SETTING_FLAGS = {
 render_semaphore = threading.Semaphore(2)
 _presets_cache = None
 _presets_lock = threading.Lock()
+
+# ------------------------------------------------------------ sessions live
+# Une session = un processus bassmaniacs-render --stream qui lit le fichier
+# audio et ecrit le PCM traite (float32 stereo entrelace) sur stdout ; les
+# reglages arrivent en trames 'P' sur son stdin, sans interrompre le flux.
+_live_sessions = {}
+_live_lock = threading.Lock()
+
+
+class LiveSession:
+    def __init__(self, cmd):
+        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.write_lock = threading.Lock()
+        self.out_queue = queue.Queue(maxsize=256)
+        self.tmpdir = None
+        header = self.proc.stderr.readline()
+        if not header:
+            raise RuntimeError("le moteur de rendu n'a pas demarre (fichier illisible ?)")
+        meta = json.loads(header)
+        self.sample_rate = int(meta["sr"])
+        self.total_samples = int(meta["samples"])
+        self.start_sample = int(meta.get("start", 0))
+        self._pump_thread = threading.Thread(target=self._pump, daemon=True)
+        self._pump_thread.start()
+
+    def _pump(self):
+        try:
+            while True:
+                data = os.read(self.proc.stdout.fileno(), 16384)
+                if not data:
+                    break
+                self.out_queue.put(data)
+        except (OSError, ValueError):
+            pass
+        self.out_queue.put(None)  # fin de flux
+
+    def send_settings(self, settings):
+        payload = json.dumps(settings).encode()
+        frame = b"P" + struct.pack("<I", len(payload)) + payload
+        with self.write_lock:
+            if self.proc.poll() is None:
+                self.proc.stdin.write(frame)
+                self.proc.stdin.flush()
+
+    def stop(self):
+        try:
+            with self.write_lock:
+                if self.proc.poll() is None:
+                    self.proc.stdin.write(b"Q")
+                    self.proc.stdin.flush()
+        except (BrokenPipeError, OSError):
+            pass
+        try:
+            self.proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
 
 
 def load_presets():
@@ -77,6 +143,106 @@ class Handler(BaseHTTPRequestHandler):
     def send_json(self, obj, code=200):
         self.send_bytes(json.dumps(obj).encode(), "application/json", code)
 
+    # ------------------------------------------------------------- live API
+    def handleLiveStream(self, query):
+        session_id = (query.get("id") or [""])[0]
+        with _live_lock:
+            entry = _live_sessions.get(session_id)
+        if entry is None:
+            self.send_json({"error": "session live inconnue"}, 404)
+            return
+        session = entry["session"]
+        # Flux HTTP/1.0 deconnecte-delimite : ferme par la fin du handler.
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        sr = session.sample_rate
+        initial_allowance = int(0.35 * sr)  # trames envoyees sans attente au depart
+        sent_frames = 0
+        started = time.monotonic()
+        try:
+            while True:
+                try:
+                    chunk = session.out_queue.get(timeout=15)
+                except queue.Empty:
+                    break
+                if chunk is None:
+                    break
+                # Cadencement temps reel (petite avance initiale pour la gigue)
+                while True:
+                    elapsed = time.monotonic() - started
+                    ahead = sent_frames - initial_allowance - elapsed * sr
+                    if ahead <= 0:
+                        break
+                    time.sleep(min(0.05, ahead / sr))
+                self.wfile.write(chunk)
+                self.wfile.flush()
+                sent_frames += len(chunk) // 8
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass  # client parti (pause) : on arrete la session
+        finally:
+            self.stopLiveSession(session_id)
+
+    def stopLiveSession(self, session_id):
+        with _live_lock:
+            entry = _live_sessions.pop(session_id, None)
+        if entry is not None:
+            entry["session"].stop()
+            if entry.get("tmpdir") is not None:
+                entry["tmpdir"].cleanup()
+
+    def handleLivePost(self, path, payload):
+        try:
+            if path == "/api/live/start":
+                audio = payload.get("audio") or {}
+                audio_bytes = base64.b64decode(audio.get("base64", ""), validate=True)
+                if not audio_bytes or len(audio_bytes) > MAX_AUDIO_BYTES:
+                    self.send_json({"error": "fichier audio invalide ou trop volumineux"}, 400)
+                    return
+                settings = payload.get("settings") or {}
+                tmpdir = tempfile.TemporaryDirectory(prefix="bassmaniacs-live-")
+                in_path = Path(tmpdir.name) / "input.wav"
+                in_path.write_bytes(audio_bytes)
+                cmd = [str(RENDERER), "--stream", "--input", str(in_path)]
+                for key, flag in SETTING_FLAGS.items():
+                    if key in settings and settings[key] is not None:
+                        cmd += [flag, repr(float(settings[key]))]
+                if payload.get("ir"):
+                    ir_bytes = base64.b64decode(payload["ir"].get("base64", ""), validate=True)
+                    if not ir_bytes or len(ir_bytes) > MAX_AUDIO_BYTES:
+                        tmpdir.cleanup()
+                        self.send_json({"error": "IR invalide ou trop volumineuse"}, 400)
+                        return
+                    ir_path = Path(tmpdir.name) / "ir.wav"
+                    ir_path.write_bytes(ir_bytes)
+                    cmd += ["--ir", str(ir_path)]
+                offset_sec = float(payload.get("offsetSec") or 0.0)
+                cmd += ["--start-sec", repr(offset_sec)]
+                session = LiveSession(cmd)
+                session.tmpdir = tmpdir
+                session_id = uuid.uuid4().hex[:16]
+                with _live_lock:
+                    _live_sessions[session_id] = {"session": session, "tmpdir": tmpdir}
+                self.send_json({"id": session_id, "sampleRate": session.sample_rate,
+                                "totalSamples": session.total_samples,
+                                "startSec": offset_sec})
+            elif path == "/api/live/settings":
+                with _live_lock:
+                    entry = _live_sessions.get(payload.get("id", ""))
+                if entry is None:
+                    self.send_json({"error": "session live inconnue"}, 404)
+                    return
+                entry["session"].send_settings(payload.get("settings") or {})
+                self.send_json({"ok": True})
+            elif path == "/api/live/stop":
+                self.stopLiveSession(payload.get("id", ""))
+                self.send_json({"ok": True})
+            else:
+                self.send_json({"error": "introuvable"}, 404)
+        except Exception as exc:  # noqa: BLE001
+            self.send_json({"error": str(exc)}, 400)
+
     # ------------------------------------------------------------------ GET
     def do_GET(self):
         path = urlparse(self.path).path
@@ -97,6 +263,8 @@ class Handler(BaseHTTPRequestHandler):
                     data = Path(archives[-1]).read_bytes()
                     self.send_bytes(data, "application/x-xz", headers={
                         "Content-Disposition": f'attachment; filename="{Path(archives[-1]).name}"'})
+            elif path == "/api/live-stream":
+                self.handleLiveStream(parse_qs(urlparse(self.path).query))
             elif path == "/download/vst3-linux":
                 bundle = ROOT / "Builds/LinuxMakefile/build/BassManiacs.vst3"
                 if not bundle.is_dir():
@@ -115,6 +283,18 @@ class Handler(BaseHTTPRequestHandler):
     # ----------------------------------------------------------------- POST
     def do_POST(self):
         path = urlparse(self.path).path
+        if path.startswith("/api/live/"):
+            length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0 or length > MAX_AUDIO_BYTES * 2:
+                self.send_json({"error": "requete trop volumineuse"}, 413)
+                return
+            try:
+                payload = json.loads(self.rfile.read(length))
+            except Exception as exc:  # noqa: BLE001
+                self.send_json({"error": f"JSON invalide : {exc}"}, 400)
+                return
+            self.handleLivePost(path, payload)
+            return
         if path != "/api/render":
             self.send_json({"error": "introuvable"}, 404)
             return

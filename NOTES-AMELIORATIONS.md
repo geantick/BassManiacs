@@ -677,6 +677,30 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     (reverse-proxy HTTPS) et à brancher `REPO_URL` sur les Releases
     du workflow CI.
 
+32. ✅ **Écoute live sur la page de démo (13/12)** : les réglages
+    s'appliquent désormais **pendant l'écoute** du fichier déposé, sans
+    ré-rendu complet. Architecture : le moteur de rendu gagne un mode
+    `--stream` (lecture fichier → PCM float32 stéréo entrelacé sur
+    stdout, bloc par bloc ; stdin en trames `P`+JSON de réglages et `Q`
+    pour quitter ; pré-roll 0,25 s à la reprise pour chauffer les
+    états ; offset `--start-sec` honoré à l'échantillon près). Le
+    serveur (`server.py`) gère des sessions live : processus moteur
+    dédié par session, pompe stdout→file, flux HTTP cadencé temps réel
+    (avance initiale 0,35 s) vers le client, `POST /api/live/settings`
+    qui pousse les réglages dans le stdin du moteur entre deux blocs
+    (les lissages anti-clic du plugin font le reste — aucun clic aux
+    bascules, items 28/29). La page reçoit le flux via `fetch` +
+    AudioWorklet (buffer de départ 4096 échantillons, contre-pression
+    à 1 s d'avance, position suivie depuis le compteur du worklet),
+    pousse chaque changement de potard/preset en direct (débounce
+    200 ms) et reprend à la position jouée après une pause. Latence
+    perçue ~0,3–0,5 s en local : adaptée à la pré-écoute de réglages
+    sur fichier, pas au jeu en direct (rôle du standalone). Vérifié de
+    bout en bout en local : session démarrée, flux cadencé (4,4 s
+    d'audio reçues en 4,0 s murales), preset changé en direct à
+    t=+1,5 s sans rupture, stop nettoyant la session (404 ensuite).
+    Le rendu fichier (item 31) reste disponible en parallèle.
+
 ## Prochaine étape
 
 Les binaires des items 20 à 29 sont installés dans

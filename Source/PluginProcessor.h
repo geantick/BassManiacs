@@ -113,7 +113,7 @@ double computeIrCompensationGain (const juce::File& file); // calibration passe-
     // Cab de secours quand aucune IR n'est chargée (HP + creux bas-mid + rolloff aigu)
     juce::dsp::ProcessorChain<StereoFilter, StereoFilter, StereoFilter> cabFallbackChain;
 
-    // Mode Bassman : tone stack FMV reel (MNA trapézoidal, voir updateBassmanStack)
+    // Mode Lowman : tone stack FMV reel (MNA trapézoidal, voir updateLowmanStack)
     // + Presence/Bright simplifiés en filtres séparés après le stack
     StereoFilter presenceFilter, brightFilter;
     struct CapState { double gc { 0.0 }, vPrev { 0.0 }, iPrev { 0.0 }; };
@@ -131,15 +131,15 @@ double computeIrCompensationGain (const juce::File& file); // calibration passe-
     float smoothedBass { 0.5f }, smoothedMid { 0.5f }, smoothedTreble { 0.5f };
     float lastAppliedBass { -1.0f }, lastAppliedMid { -1.0f }, lastAppliedTreble { -1.0f };
     // Fondu des switches (0..1) et cache associé, comme les knobs de tone.
-    // Presence/Bright existent en double (SVT gate par le modele, Bassman
+    // Presence/Bright existent en double (SVT gate par le modele, Lowman
     // libre) car les deux stacks sont desormais toujours calcules et
     // fondus (item 28, anti-clic au changement d'ampli).
     float smoothedUltraLo { 0.0f }, smoothedUltraHi { 0.0f }, smoothedPresence { 0.0f };
     float smoothedBright { 0.0f }; // bright cap vu par la chaine SVT (gate modele)
-    float smoothedPresenceBassman { 0.0f }, smoothedBrightBassman { 0.0f };
+    float smoothedPresenceLowman { 0.0f }, smoothedBrightLowman { 0.0f };
     float lastAppliedUltraLo { -1.0f }, lastAppliedUltraHi { -1.0f };
     float lastAppliedPresence { -1.0f }, lastAppliedBright { -1.0f };
-    float lastAppliedPresenceBassman { -1.0f }, lastAppliedBrightBassman { -1.0f };
+    float lastAppliedPresenceLowman { -1.0f }, lastAppliedBrightLowman { -1.0f };
     float smoothedMidFreqHz { 800.0f }, lastAppliedMidFreqHz { -1.0f }; // selecteur mediums SVT lisse en frequence
     double lastToneStackSampleRate { 0.0 };
     bool toneStackIsInitialised { false };
@@ -157,8 +157,8 @@ double computeIrCompensationGain (const juce::File& file); // calibration passe-
     float hpXPrev[2][2][3] {};
     float hpYPrev[2][2][3] {};
     double smoothedDriveMix { -1.0 }, driveMixPrevBlock { 0.0 }; // fondu Clean<->Drive
-    double smoothedAmpMix { -1.0 }, ampMixPrevBlock { 0.0 };     // fondu SVT(0)<->Bassman(1)
-    juce::AudioBuffer<float> bassmanTempBuffer; // copie pour le fondu des stacks
+    double smoothedAmpMix { -1.0 }, ampMixPrevBlock { 0.0 };     // fondu SVT(0)<->Lowman(1)
+    juce::AudioBuffer<float> lowmanTempBuffer; // copie pour le fondu des stacks
     float sagLp[2] {};
     float sagGainSmooth { 1.0f }, sagGainPrev { 1.0f };
 
@@ -167,7 +167,7 @@ double computeIrCompensationGain (const juce::File& file); // calibration passe-
         const char* name;
         float gain, bass, mid, treble; // pas de volume/IR_GAIN/PAD : réglages utilisateur, jamais imposés (12/12)
         bool drive;
-        bool ampBassman;   // false = SVT, true = Bassman
+        bool ampLowman;   // false = SVT, true = Lowman
         int midFreq;       // index du sélecteur SVT (0..4)
         bool ultraLo, ultraHi, presenceOn, brightOn;
         float trimDb;      // compensation de niveau propre au preset (interne, pas un knob) :
@@ -186,8 +186,8 @@ double computeIrCompensationGain (const juce::File& file); // calibration passe-
     void processLimiter (juce::AudioBuffer<float>& buffer, bool enabled);
 
     void updateToneStack (int dtSamples); // dtSamples = pas du lissage (sous-blocs de 32 ech., item 29)
-    void updateBassmanStack(); // reconstruit la matrice MNA si les pots ont bougé
-    void processBassmanStack (juce::AudioBuffer<float>& buffer, int startSample, int numSamplesToProcess);
+    void updateLowmanStack(); // reconstruit la matrice MNA si les pots ont bougé
+    void processLowmanStack (juce::AudioBuffer<float>& buffer, int startSample, int numSamplesToProcess);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BassmaniacsAudioProcessor)
 };

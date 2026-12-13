@@ -444,7 +444,7 @@ skinButton.onClick = [this] {
     driveAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "DRIVE_ON", driveButton);
     limiterAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "LIMITER_ON", limiterButton);
 
-    // MODÈLES D'AMPLI (Tier 1) : AMP SVT/Bassman, sélecteur médiums, switches
+    // MODÈLES D'AMPLI (Tier 1) : AMP SVT/Lowman, sélecteur médiums, switches
     addAndMakeVisible (ampButton);
     ampButton.setClickingTogglesState (true);
     ampButton.onClick = [this] { updateAmpButtonText(); updateModeButtons(); };
@@ -466,7 +466,7 @@ skinButton.onClick = [this] {
     addAndMakeVisible (brightButton);   brightButton.setClickingTogglesState (true);
     addAndMakeVisible (padButton);      padButton.setClickingTogglesState (true);
 
-    ampAttachment       = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "AMP_BASSMAN", ampButton);
+    ampAttachment       = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "AMP_LOWMAN", ampButton);
     ultraLoAttachment   = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "ULTRA_LO", ultraLoButton);
     ultraHiAttachment   = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "ULTRA_HI", ultraHiButton);
     presenceAttachment  = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "PRESENCE_ON", presenceButton);
@@ -679,7 +679,7 @@ void BassmaniacsAudioProcessorEditor::paint (juce::Graphics& g)
         // Titre Classic legerement plus petit et decale a droite (item 25) :
         // a 26 pt centres, il mordait sur le bouton preset ">" a gauche.
         g.setFont (juce::FontOptions(22.0f).withStyle("Bold"));
-        g.drawText ("BASSMANIACS", 24, 8, getWidth() - 48, 34, juce::Justification::centred);
+        g.drawText ("LOWMANIACS", 24, 8, getWidth() - 48, 34, juce::Justification::centred);
     }
 
     //=============texte des boutons=======
@@ -860,12 +860,12 @@ void BassmaniacsAudioProcessorEditor::updateSkinColours() {
 }
 
 //==============================================================================
-// Modèles d'ampli : libellés et activation selon AMP_BASSMAN
-// (Ultra Lo/Hi + sélecteur médiums = SVT, Presence/Bright = Bassman, Pad = les deux)
+// Modèles d'ampli : libellés et activation selon AMP_LOWMAN
+// (Ultra Lo/Hi + sélecteur médiums = SVT, Presence/Bright = Lowman, Pad = les deux)
 void BassmaniacsAudioProcessorEditor::updateAmpButtonText()
 {
-    const bool bassman = audioProcessor.apvts.getRawParameterValue ("AMP_BASSMAN")->load() > 0.5f;
-    const juce::String text = bassman ? "AMP: TWEED" : "AMP: STACK";
+    const bool lowman = audioProcessor.apvts.getRawParameterValue ("AMP_LOWMAN")->load() > 0.5f;
+    const juce::String text = lowman ? "AMP: TWEED" : "AMP: STACK";
     if (ampButton.getButtonText() != text)
         ampButton.setButtonText (text);
 }
@@ -881,13 +881,13 @@ void BassmaniacsAudioProcessorEditor::updateMidFreqButtonText()
 
 void BassmaniacsAudioProcessorEditor::updateModeButtons()
 {
-    const bool bassman = audioProcessor.apvts.getRawParameterValue ("AMP_BASSMAN")->load() > 0.5f;
-    lastAmpBassman = bassman;
-    ultraLoButton.setEnabled (! bassman);
-    ultraHiButton.setEnabled (! bassman);
-    midFreqButton.setEnabled (! bassman);
-    presenceButton.setEnabled (bassman);
-    brightButton.setEnabled (bassman);
+    const bool lowman = audioProcessor.apvts.getRawParameterValue ("AMP_LOWMAN")->load() > 0.5f;
+    lastAmpLowman = lowman;
+    ultraLoButton.setEnabled (! lowman);
+    ultraHiButton.setEnabled (! lowman);
+    midFreqButton.setEnabled (! lowman);
+    presenceButton.setEnabled (lowman);
+    brightButton.setEnabled (lowman);
 }
 
 // 20 Hz : LED clip (pic relevé côté audio) + synchro si l'hôte automatise AMP/MID_FREQ
@@ -905,8 +905,8 @@ void BassmaniacsAudioProcessorEditor::timerCallback()
         ledChanged = true;
     }
 
-    const bool bassman = audioProcessor.apvts.getRawParameterValue ("AMP_BASSMAN")->load() > 0.5f;
-    if (bassman != lastAmpBassman)
+    const bool lowman = audioProcessor.apvts.getRawParameterValue ("AMP_LOWMAN")->load() > 0.5f;
+    if (lowman != lastAmpLowman)
     {
         updateAmpButtonText();
         updateModeButtons();

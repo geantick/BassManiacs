@@ -66,8 +66,8 @@ public:
     void updateIRDisplay();
     void updatePresetDisplay();
     void updateSkinColours();
-    void updateModeButtons();     // active/désactive les options SVT vs Bassman
-    void updateAmpButtonText();   // "AMP: SVT" / "AMP: BASSMAN"
+    void updateModeButtons();     // active/désactive les options SVT vs Lowman
+    void updateAmpButtonText();   // "AMP: SVT" / "AMP: LOWMAN"
     void updateMidFreqButtonText();
 
 private:
@@ -117,7 +117,7 @@ private:
     // LED clip d'entrée (pilotée par le timer, pic relevé côté processeur)
     bool clipLedOn { false };
     int clipHoldTicks { 0 };
-    bool lastAmpBassman { false };
+    bool lastAmpLowman { false };
 
     // Metering de sortie : niveau crête lissé (chute exponentielle au timer)
     // et ligne de crête max ; GR du limiteur en dB (affichage attaque rapide,

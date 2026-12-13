@@ -491,6 +491,23 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     texte reste lisible) et non-régression Luxury/Classic.
     Binaire installé.
 
+25. ✅ **Classic : labels des potards descendus et dé-superposés du
+    titre (13/12)** : retour utilisateur en capture — en peau Classic,
+    les labels GAIN/BASS/MID/TREBLE/IR LVL/VOL passaient dans le titre
+    « BASSMANIACS » (TRE… tronqué derrière). Cause racine : le titre
+    Classic réglerait la police du Graphics en 26 pt Bold sans la
+    réinitialiser, et les labels des potards (dessinés ensuite sans
+    `setFont` explicite) héritaient de cette police démesurée — en
+    Luxury, aucun titre n'est dessiné dans `paint()`, les labels
+    gardaient la police par défaut et tout allait bien. Correctifs :
+    police explicite 15 pt avant les labels (toutes peaux, identique
+    au rendu Luxury d'avant), labels descendus de 8 px en Classic
+    uniquement (`knobLabelDy` −7 au lieu de −15), titre Classic
+    réduit à 22 pt et décalé de 24 px à droite (il mordait sur le
+    bouton preset « > »). Vérifié en captures offscreen Classic +
+    Luxury : plus aucun chevauchement, Luxury inchangée. Installé
+    par mv atomique (REAPER en cours : redémarrer pour charger).
+
 ## Prochaine étape
 
 Les binaires des items 20 à 23 sont installés dans

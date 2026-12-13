@@ -674,22 +674,28 @@ void BassmaniacsAudioProcessorEditor::paint (juce::Graphics& g)
     
     else
     {
-        g.fillAll (juce::Colours::lightgrey); 
+        g.fillAll (juce::Colours::lightgrey);
         g.setColour (juce::Colours::black);
-        g.setFont (juce::FontOptions(26.0f).withStyle("Bold"));
-        g.drawText ("BASSMANIACS", 0, 10, getWidth(), 40, juce::Justification::centred);
+        // Titre Classic legerement plus petit et decale a droite (item 25) :
+        // a 26 pt centres, il mordait sur le bouton preset ">" a gauche.
+        g.setFont (juce::FontOptions(22.0f).withStyle("Bold"));
+        g.drawText ("BASSMANIACS", 24, 8, getWidth() - 48, 34, juce::Justification::centred);
     }
 
-    
     //=============texte des boutons=======
-    
+    // Police explicite indispensable (item 25) : en Classic, le titre
+    // ci-dessus laissait la police 22 pt Bold active et les labels des
+    // potards heritaient, immenses et superposes au titre. En Classic on
+    // descend aussi les labels de 8 px pour les degager du titre.
+    g.setFont (juce::FontOptions(15.0f));
     g.setColour (palette.labelText);
-    g.drawText("GAIN", gainSlider.getX(), gainSlider.getY() - 15, gainSlider.getWidth(), 20, juce::Justification::centred);
-    g.drawText("BASS", bassSlider.getX(), bassSlider.getY() - 15, bassSlider.getWidth(), 20, juce::Justification::centred);
-    g.drawText("MID", midSlider.getX(), midSlider.getY() - 15, midSlider.getWidth(), 20, juce::Justification::centred);
-    g.drawText("TREBLE", trebleSlider.getX(), trebleSlider.getY() - 15, trebleSlider.getWidth(), 20, juce::Justification::centred);
-    g.drawText("IR LVL", irGainSlider.getX(), irGainSlider.getY() - 15, irGainSlider.getWidth(), 20, juce::Justification::centred);
-    g.drawText("VOL", volSlider.getX(), volSlider.getY() - 15, volSlider.getWidth(), 20, juce::Justification::centred);
+    const int knobLabelDy = palette.isClassic ? -7 : -15;
+    g.drawText("GAIN", gainSlider.getX(), gainSlider.getY() + knobLabelDy, gainSlider.getWidth(), 20, juce::Justification::centred);
+    g.drawText("BASS", bassSlider.getX(), bassSlider.getY() + knobLabelDy, bassSlider.getWidth(), 20, juce::Justification::centred);
+    g.drawText("MID", midSlider.getX(), midSlider.getY() + knobLabelDy, midSlider.getWidth(), 20, juce::Justification::centred);
+    g.drawText("TREBLE", trebleSlider.getX(), trebleSlider.getY() + knobLabelDy, trebleSlider.getWidth(), 20, juce::Justification::centred);
+    g.drawText("IR LVL", irGainSlider.getX(), irGainSlider.getY() + knobLabelDy, irGainSlider.getWidth(), 20, juce::Justification::centred);
+    g.drawText("VOL", volSlider.getX(), volSlider.getY() + knobLabelDy, volSlider.getWidth(), 20, juce::Justification::centred);
     
     
     // --- 2. SECTION SATURATION (Visible sur les deux skins) ---

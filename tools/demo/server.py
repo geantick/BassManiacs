@@ -76,9 +76,10 @@ class LiveSession:
         except OSError:
             pass
         self.write_lock = threading.Lock()
-        # File courte : un tweak doit arriver a l'oreille en ~150 ms,
-        # pas apres des secondes d'audio deja traite en attente (item 33).
-        self.out_queue = queue.Queue(maxsize=2)
+        # File courte mais pas trop (item 34bis) : elle absorbe la gigue
+        # du moteur sans ajouter de latence (le cadencement borne l'avance
+        # renvoyee au client, pas la profondeur de file).
+        self.out_queue = queue.Queue(maxsize=16)
         self.tmpdir = None
         header = self.proc.stderr.readline()
         try:
@@ -190,7 +191,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache")
         self.end_headers()
         sr = session.sample_rate
-        initial_allowance = int(0.03 * sr)  # avance initiale courte (item 33) : tweaks quasi immediats
+        initial_allowance = int(0.09 * sr)  # marge anti-dropout (item 34bis) : tweaks en ~0,2 s, sans coupures
         sent_frames = 0
         started = time.monotonic()
         try:
@@ -207,7 +208,7 @@ class Handler(BaseHTTPRequestHandler):
                     ahead = sent_frames - initial_allowance - elapsed * sr
                     if ahead <= 0:
                         break
-                    time.sleep(min(0.05, ahead / sr))
+                    time.sleep(min(0.01, ahead / sr))
                 self.wfile.write(chunk)
                 self.wfile.flush()
                 sent_frames += len(chunk) // 8

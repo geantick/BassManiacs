@@ -809,6 +809,30 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     publique, et décider d'une licence de code (aucune pour le
     moment : binaires libres, code tous droits réservés par défaut).
 
+39. ✅ **Anti-craquements du live + README anglais (13/12)** :
+    retour utilisateur — claquements en écoute live sur la démo
+    locale, et absence de version anglaise du README sur GitHub.
+    (a) Craquements : le pipeline resserré de l'item 33 (avance
+    0,03 s, file de 2 blocs, départ worklet 1024 éch.) était trop
+    fragile — la moindre hésitation du moteur/serveur crée un trou
+    de silence, et la reprise à sec en pleine forme d'onde claque.
+    Correctifs : avance initiale serveur 0,09 s, file de session à
+    16 blocs (la cadence borne toujours l'avance renvoyée, la
+    profondeur de file n'ajoute pas de latence), sleep de cadence
+    ≤10 ms, contre-pression client à 0,15 s, départ worklet à
+    2048 échantillons, et **fondu de reprise** dans le worklet
+    (rampe de gain sur 128 trames après chaque coupure, y compris
+    au démarrage) — les micro-coupures restantes deviennent des
+    baisses de niveau inaudibles plutôt que des clics. Test flux :
+    5 s de consommation temps réel avec tweaks de volume chaque
+    seconde, aucun trou >150 ms. Latence de tweak perçue : ~0,2 s
+    en local (hors latence de sortie de l'appareil, affichée sur
+    la page).
+    (b) `README.en.md` : traduction anglaise complète de la page
+    d'accueil du dépôt (mêmes captures et liens), reliée depuis la
+    version française. La page de démo reste en français pour le
+    moment (bascule FR/EN possible sur demande).
+
 ## Prochaine étape
 
 Les binaires des items 20 à 29 sont installés dans

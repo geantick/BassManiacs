@@ -1,5 +1,7 @@
 # BassManiacs
 
+[English version](README.en.md)
+
 Préampli basse pour VST3 et standalone (Linux / Windows / macOS) :
 deux modèles d'ampli recréés au banc d'essai — un **Stack moderne**
 (type ampli à lampes moderne) et un **Tweed vintage** (réseau passif

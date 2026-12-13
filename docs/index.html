@@ -144,7 +144,7 @@
       <span id="latencyInfo" class="note"></span>
     </div>
     <p class="note">Écoute live : le fichier est traité en continu par le serveur —
-       tournez les potards pendant l'écoute, le son suit (délai de diffusion ~0,15 s en local).</p>
+       tournez les potards pendant l'écoute, le son suit (délai de diffusion ~0,2 s en local).</p>
 
     <div id="result" class="hidden">
       <h2>Résultat</h2>
@@ -343,6 +343,7 @@ class BMLive extends AudioWorkletProcessor {
     this.pos = 0;            // position de lecture FRACTIONNAIRE (trames du fichier)
     this.playedSec = 0;      // secondes du fichier consommees
     this.started = false; this.msgCount = 0;
+    this.gainRamp = 0;       // fondu de reprise apres coupure (anti-claquement, item 34bis)
     this.port.onmessage = (e) => {
       if (e.data instanceof Float32Array) {
         const nb = new Float32Array(this.buf.length + e.data.length);
@@ -355,17 +356,22 @@ class BMLive extends AudioWorkletProcessor {
     const out = outputs[0]; const frames = out[0].length; const chCount = out.length;
     const ratio = this.inputRate / sampleRate; // trames fichier par trame appareil
     const buffered = this.buf.length / 2 - this.pos;
-    if (!this.started && buffered < 1024) return true; // depart court : quasi immediat
+    if (!this.started && buffered < 2048) return true; // depart : ~43 ms de marge anti-dropout
     this.started = true;
+    // Coupure = pas assez de donnees pour ce bloc : on repartira en fondu
+    // doux (128 trames) plutot qu'en saut sec au milieu de la forme d'onde.
+    if (buffered < frames * ratio) this.gainRamp = 0;
     for (let i = 0; i < frames; i++) {
       const srcPos = this.pos + i * ratio;
       const i0 = Math.floor(srcPos); const frac = srcPos - i0;
+      const g = Math.min(1, this.gainRamp / 128);
       for (let c = 0; c < chCount; c++) {
         const cc = Math.min(c, 1);
         const a = this.buf[i0 * 2 + cc] || 0;
         const b = this.buf[i0 * 2 + 2 + cc] || 0;
-        out[c][i] = a + (b - a) * frac;
+        out[c][i] = (a + (b - a) * frac) * g;
       }
+      this.gainRamp++;
     }
     this.pos += frames * ratio;
     this.playedSec += frames / sampleRate;
@@ -485,8 +491,8 @@ $("liveBtn").addEventListener("click", async () => {
     const reader = streamResp.body.getReader();
     let carry = new Uint8Array(0);
     for (;;) {
-      while (liveId && (liveSentSec - livePlayedSec) > 0.06)
-        await new Promise((r) => setTimeout(r, 20)); // contre-pression serree : tweaks quasi immediats (item 33)
+      while (liveId && (liveSentSec - livePlayedSec) > 0.15)
+        await new Promise((r) => setTimeout(r, 10)); // contre-pression : ~0,15 s d'avance, anti-dropout (item 34bis)
       const { done, value } = await reader.read();
       if (done) break;
       const merged = new Uint8Array(carry.length + value.length);

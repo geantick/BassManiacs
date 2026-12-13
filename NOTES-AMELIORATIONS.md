@@ -798,6 +798,17 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     Tag `v1.2.0` poussé avec master via SSH (la clé de l'utilisateur
     sur cette machine) ; le run résultant produit la Release.
 
+38. ✅ **Release v1.2.0 publiée + README public (13/12)** : le run
+    du tag `v1.2.0` s'est terminé au vert sur les trois OS, et le job
+    Release a publié la v1.2.0 avec ses trois zips
+    (linux 14 Mo, windows 8 Mo, macos-universal 24 Mo) +
+    `SHA256SUMS.txt`. Ajout d'un `README.md` racine (présentation,
+    captures Luxury/Cabinet dans `docs/`, téléchargements, build)
+    poussé via SSH. Reste à la charge de l'utilisateur : activer
+    GitHub Pages (*Settings → Pages → master /docs*) pour la vitrine
+    publique, et décider d'une licence de code (aucune pour le
+    moment : binaires libres, code tous droits réservés par défaut).
+
 ## Prochaine étape
 
 Les binaires des items 20 à 29 sont installés dans

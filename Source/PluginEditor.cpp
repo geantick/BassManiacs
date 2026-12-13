@@ -37,13 +37,13 @@ const SkinPalette BassmaniacsAudioProcessorEditor::skins[] =
       juce::Colour (240, 230, 228), juce::Colour::fromRGBA (0, 0, 0, 120),
       1, juce::Colour (240, 96, 78), juce::Colour (201, 168, 92) },
 
-    { "Fender",    "Fender",  false, juce::Colour (122, 97, 58), juce::Colour (164, 136, 88), juce::Colour (96, 68, 34), juce::Colour (216, 178, 104), juce::Colour (205, 96, 36),
+    { "Tweed",     "Tweed",   false, juce::Colour (122, 97, 58), juce::Colour (164, 136, 88), juce::Colour (96, 68, 34), juce::Colour (216, 178, 104), juce::Colour (205, 96, 36),
       juce::Colour (216, 178, 104), juce::Colour (96, 68, 34), juce::Colour (52, 44, 36), juce::Colour (14, 12, 10), juce::Colour (226, 190, 116), juce::Colour (171, 135, 76),
       juce::Colour (216, 192, 142), juce::Colour (178, 152, 106), juce::Colour (110, 82, 42), juce::Colour (46, 34, 20), juce::Colours::white,
       juce::Colour (40, 30, 16), juce::Colour::fromRGBA (244, 234, 208, 215),
       1, juce::Colour (226, 190, 116), juce::Colour (201, 168, 92) },
 
-    { "Ampeg",     "Ampeg",   false, juce::Colour (25, 25, 28), juce::Colour (50, 50, 56), juce::Colour (92, 98, 108), juce::Colour (228, 233, 240), juce::Colour (66, 116, 196),
+    { "Noir",      "Noir",    false, juce::Colour (25, 25, 28), juce::Colour (50, 50, 56), juce::Colour (92, 98, 108), juce::Colour (228, 233, 240), juce::Colour (66, 116, 196),
       juce::Colour (214, 220, 228), juce::Colour (86, 92, 102), juce::Colour (58, 59, 65), juce::Colour (12, 12, 14), juce::Colour (238, 242, 247), juce::Colour (172, 180, 192),
       juce::Colour (54, 56, 62), juce::Colour (31, 32, 37), juce::Colour (164, 172, 184), juce::Colour (218, 224, 233), juce::Colours::white,
       juce::Colour (232, 236, 242), juce::Colour::fromRGBA (0, 0, 0, 115),
@@ -403,7 +403,7 @@ BassmaniacsAudioProcessorEditor::BassmaniacsAudioProcessorEditor (BassmaniacsAud
     limiterButton.setClickingTogglesState(true);
 
 skinButton.onClick = [this] {
-    // Cycle des peaux (item 23) : Classic -> Luxury -> Steam -> Thrash -> Fender -> Ampeg
+    // Cycle des peaux (item 23) : Classic -> Luxury -> Steam -> Thrash -> Tweed -> Noir -> Cabinet
     skinIndex = (skinIndex + 1) % BassmaniacsAudioProcessor::numSkins;
     audioProcessor.setSkinIndex (skinIndex); // persistée en session
     updateSkinColours();
@@ -865,7 +865,7 @@ void BassmaniacsAudioProcessorEditor::updateSkinColours() {
 void BassmaniacsAudioProcessorEditor::updateAmpButtonText()
 {
     const bool bassman = audioProcessor.apvts.getRawParameterValue ("AMP_BASSMAN")->load() > 0.5f;
-    const juce::String text = bassman ? "AMP: BASSMAN" : "AMP: SVT";
+    const juce::String text = bassman ? "AMP: TWEED" : "AMP: STACK";
     if (ampButton.getButtonText() != text)
         ampButton.setButtonText (text);
 }

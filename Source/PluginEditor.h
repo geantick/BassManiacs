@@ -80,7 +80,7 @@ private:
     juce::TextButton presetPrevButton { "<" }, presetNextButton { ">" };
 
     // Modèles d'ampli (Tier 1) : AMP cyclique, sélecteur médiums SVT, toggles
-    juce::TextButton ampButton { "AMP: SVT" };
+    juce::TextButton ampButton { "AMP: STACK" };
     juce::TextButton midFreqButton { "MID 800 Hz" };
     juce::TextButton ultraLoButton { "ULTRA LO" }, ultraHiButton { "ULTRA HI" };
     juce::TextButton presenceButton { "PRESENCE" }, brightButton { "BRIGHT" };
@@ -103,7 +103,7 @@ private:
     
     std::unique_ptr<juce::FileChooser> fileChooser;
     
-    int skinIndex { 0 }; // index dans skins[] (0 Classic … 5 Ampeg)
+    int skinIndex { 0 }; // index dans skins[] (0 Classic … 6 Cabinet)
     juce::Image luxuryBackground; // fond d'origine (Luxury), recolore a la volee pour les autres peaux
     juce::Image cabinetBackground; // fond dedie Cabinet (background-cabinet.png, item 24)
     juce::Image skinBackgroundCache [BassmaniacsAudioProcessor::numSkins];

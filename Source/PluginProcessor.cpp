@@ -89,10 +89,10 @@ const BassmaniacsAudioProcessor::Preset BassmaniacsAudioProcessor::presets[] =
     { "Modern Drive",   7.0f, 0.60f, 0.45f, 0.60f, true,  false, 2, false, true,  false, false, -11.2f },
     { "Sub Dub",        2.5f, 0.85f, 0.35f, 0.30f, true,  false, 0, true,  false, false, false,  -3.8f },
     { "Slap Scoop",     3.5f, 0.75f, 0.25f, 0.70f, true,  false, 1, false, true,  false, false,  -7.7f },
-    { "SVT Growl",      6.5f, 0.55f, 0.62f, 0.55f, true,  false, 1, false, true,  false, false, -11.8f },
-    { "SVT Sub",        3.0f, 0.80f, 0.40f, 0.35f, false, false, 0, true,  false, false, false,  -0.8f },
-    { "Bassman Tweed",  4.5f, 0.60f, 0.55f, 0.60f, true,  true,  2, false, false, true,  true,   -6.7f },
-    { "Bassman Bright", 2.5f, 0.50f, 0.50f, 0.70f, false, true,  2, false, false, true,  true,   -0.5f },
+    { "Stack Growl",    6.5f, 0.55f, 0.62f, 0.55f, true,  false, 1, false, true,  false, false, -11.8f },
+    { "Stack Sub",      3.0f, 0.80f, 0.40f, 0.35f, false, false, 0, true,  false, false, false,  -0.8f },
+    { "Tweed Classic",  4.5f, 0.60f, 0.55f, 0.60f, true,  true,  2, false, false, true,  true,   -6.7f },
+    { "Tweed Bright",   2.5f, 0.50f, 0.50f, 0.70f, false, true,  2, false, false, true,  true,   -0.5f },
 };
 
 int BassmaniacsAudioProcessor::getNumPresets() const

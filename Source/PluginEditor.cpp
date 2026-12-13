@@ -5,32 +5,108 @@
 //==============================================================================
 // 1. DESSIN DU BOUTON BAKÉLITE
 //==============================================================================
-void CustomKnob::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, 
-                                   float sliderPos, const float rotaryStartAngle, 
+void CustomKnob::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
+                                   float sliderPos, const float rotaryStartAngle,
                                    const float rotaryEndAngle, juce::Slider& slider)
 {
     juce::ignoreUnused (slider);
-    auto bounds = juce::Rectangle<int> (x, y, width, height).toFloat().reduced (10);
-    auto radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) / 2.0f;
-    auto angle = rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
-    auto centreX = bounds.getCentreX();
-    auto centreY = bounds.getCentreY();
+    // Cercle parfait centre dans la zone du slider (plus grand qu'avant :
+    // marge reduite de 10 a 4 px), rayon limite par la largeur de colonne.
+    const auto cx = x + width / 2.0f;
+    const auto cy = y + height / 2.0f;
+    const auto radius = juce::jmin (width, height) / 2.0f - 4.0f;
+    const auto angle = rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
+    const auto diameter = radius * 2.0f;
 
-    // Corps noir
-    g.setColour (juce::Colours::black.brighter(0.08f));
-    g.fillEllipse (centreX - radius, centreY - radius, radius * 2.0f, radius * 2.0f);
+    // Ombre portee douce sous le potard
+    g.setColour (juce::Colours::black.withAlpha (0.35f));
+    g.fillEllipse (cx - radius, cy - radius + 3.0f, diameter, diameter);
 
-    // Relief
-    g.setColour (juce::Colours::white.withAlpha(0.15f));
-    g.drawEllipse (centreX - radius, centreY - radius, radius * 2.0f, radius * 2.0f, 1.5f);
+    if (luxurySkin)
+    {
+        // Liseré exterieur dore (bague metallique)
+        juce::ColourGradient rimGradient (juce::Colour (232, 205, 140), cx - radius, cy - radius,
+                                          juce::Colour (122, 95, 45), cx + radius, cy + radius, false);
+        rimGradient.addColour (0.55, juce::Colour (168, 137, 74));
+        g.setGradientFill (rimGradient);
+        g.fillEllipse (cx - radius, cy - radius, diameter, diameter);
 
-    // Index blanc
-    juce::Path p;
-    auto pointerLength = radius * 0.8f;
-    auto pointerThickness = 3.0f;
-    p.addRoundedRectangle (-pointerThickness * 0.5f, -radius, pointerThickness, pointerLength, 1.0f);
-    g.setColour (juce::Colours::white);
-    g.fillPath (p, juce::AffineTransform::rotation (angle).translated (centreX, centreY));
+        // Corps sombre bronze, eclaire depuis le haut-gauche
+        juce::ColourGradient bodyGradient (juce::Colour (88, 72, 50), cx - radius * 0.35f, cy - radius * 0.4f,
+                                           juce::Colour (12, 10, 8), cx, cy + radius, true);
+        bodyGradient.addColour (0.55, juce::Colour (28, 23, 17));
+        const auto bodyRadius = radius * 0.93f;
+        g.setGradientFill (bodyGradient);
+        g.fillEllipse (cx - bodyRadius, cy - bodyRadius, bodyRadius * 2.0f, bodyRadius * 2.0f);
+
+        // Capuchon dore sur le dessus, fondu vers le corps (clippe au cercle)
+        juce::Path bodyCircle;
+        bodyCircle.addEllipse (cx - bodyRadius, cy - bodyRadius, bodyRadius * 2.0f, bodyRadius * 2.0f);
+        g.saveState();
+        g.reduceClipRegion (bodyCircle);
+        juce::ColourGradient capGradient (juce::Colour (246, 222, 160).withAlpha (0.95f), cx, cy - radius,
+                                          juce::Colour (201, 168, 92).withAlpha (0.0f), cx, cy + radius * 0.45f, false);
+        capGradient.addColour (0.45, juce::Colour (201, 168, 92).withAlpha (0.75f));
+        g.setGradientFill (capGradient);
+        g.fillEllipse (cx - bodyRadius, cy - bodyRadius * 1.35f, bodyRadius * 2.0f, bodyRadius * 1.4f);
+        g.restoreState();
+
+        // Reflet speculaire haut-gauche
+        juce::Path highlight;
+        highlight.addEllipse (-radius * 0.30f, -radius * 0.13f, radius * 0.60f, radius * 0.26f);
+        g.setColour (juce::Colours::white.withAlpha (0.28f));
+        g.fillPath (highlight, juce::AffineTransform::rotation (-0.5f).translated (cx - radius * 0.38f, cy - radius * 0.52f));
+
+        // Lumiere sur le bord bas de la bague
+        juce::Path bottomArc;
+        // (startAsNewSubPath=true indispensable : sinon l'arc est relie au
+        // point courant (0,0) et trace un trait parasite jusqu'au coin)
+        bottomArc.addArc (cx - radius + 1.0f, cy - radius + 1.0f, diameter - 2.0f, diameter - 2.0f,
+                          juce::MathConstants<float>::pi * 0.25f, juce::MathConstants<float>::pi * 0.75f, true);
+        g.setColour (juce::Colour (232, 205, 140).withAlpha (0.55f));
+        g.strokePath (bottomArc, juce::PathStrokeType (1.5f));
+    }
+    else
+    {
+        // Classic : bakelite noire, relevee d'un degrade radial et d'un reflet
+        juce::ColourGradient bodyGradient (juce::Colour (66, 58, 50), cx - radius * 0.3f, cy - radius * 0.35f,
+                                           juce::Colours::black, cx, cy + radius, true);
+        bodyGradient.addColour (0.6, juce::Colour (18, 16, 14));
+        g.setGradientFill (bodyGradient);
+        g.fillEllipse (cx - radius, cy - radius, diameter, diameter);
+
+        juce::Path sheen;
+        sheen.addEllipse (-radius * 0.32f, -radius * 0.14f, radius * 0.64f, radius * 0.28f);
+        g.setColour (juce::Colours::white.withAlpha (0.16f));
+        g.fillPath (sheen, juce::AffineTransform::rotation (-0.5f).translated (cx - radius * 0.35f, cy - radius * 0.5f));
+
+        g.setColour (juce::Colour (210, 190, 150).withAlpha (0.4f));
+        g.drawEllipse (cx - radius, cy - radius, diameter, diameter, 1.5f);
+    }
+
+    // Index effile (oriente vers la peripherie), ombre puis couleur
+    juce::Path pointer;
+    const auto tipX = 0.0f, tipY = -radius * 0.82f;
+    const auto baseY = radius * 0.10f;
+    const auto halfBase = radius * 0.085f, halfTip = radius * 0.04f;
+    pointer.startNewSubPath (-halfBase, baseY);
+    pointer.lineTo (-halfTip, tipY);
+    pointer.lineTo (halfTip, tipY);
+    pointer.lineTo (halfBase, baseY);
+    pointer.closeSubPath();
+    const auto transform = juce::AffineTransform::rotation (angle).translated (cx, cy);
+    g.setColour (juce::Colours::black.withAlpha (0.4f));
+    g.fillPath (pointer, transform.translated (1.0f, 1.5f));
+    g.setColour (luxurySkin ? juce::Colour (240, 214, 150) : juce::Colour (235, 230, 220));
+    g.fillPath (pointer, transform);
+
+    // Moyeu central
+    juce::ColourGradient hubGradient (luxurySkin ? juce::Colour (232, 205, 140) : juce::Colour (90, 82, 70),
+                                      cx - radius * 0.16f, cy - radius * 0.16f,
+                                      luxurySkin ? juce::Colour (122, 95, 45) : juce::Colour (30, 27, 24),
+                                      cx + radius * 0.16f, cy + radius * 0.16f, false);
+    g.setGradientFill (hubGradient);
+    g.fillEllipse (cx - radius * 0.16f, cy - radius * 0.16f, radius * 0.32f, radius * 0.32f);
 }
 
 //==============================================================================
@@ -449,17 +525,19 @@ void BassmaniacsAudioProcessorEditor::paint (juce::Graphics& g)
     g.setFont (juce::FontOptions(11.0f).withStyle("Bold"));
     g.drawText ("CLIP IN", 466, 319, 70, 16, juce::Justification::centredLeft);
 
-    // Metering : GR du limiteur (bas gauche) et pic de sortie (bas droite)
+    // Metering : GR du limiteur (bas gauche) et pic de sortie (bas droite),
+    // rentres dans le cadre comme les boutons (item 21)
     g.setFont (juce::FontOptions(9.0f).withStyle("Bold"));
-    g.drawText ("LIM GR", 14, 318, 78, 11, juce::Justification::centredLeft);
-    g.drawText ("OUT", 492, 342, 88, 11, juce::Justification::centredLeft);
-    drawMeterBar (g, 14, 344, 78, 8, juce::jlimit (0.0f, 1.0f, -grMeterDb / 20.0f), true, useLuxurySkin, 0.0f); // sous le losange du fond
-    drawMeterBar (g, 492, 354, 84, 8, levelToMeterFrac (outMeterLevel), false, useLuxurySkin, outPeakHoldFrac);
+    g.drawText ("LIM GR", 24, 318, 72, 11, juce::Justification::centredLeft);
+    g.drawText ("OUT", 488, 342, 80, 11, juce::Justification::centredLeft);
+    drawMeterBar (g, 24, 344, 72, 8, juce::jlimit (0.0f, 1.0f, -grMeterDb / 20.0f), true, useLuxurySkin, 0.0f); // sous le losange du fond
+    drawMeterBar (g, 488, 354, 80, 8, levelToMeterFrac (outMeterLevel), false, useLuxurySkin, outPeakHoldFrac);
 
-    // Version (bandeau bas, a droite des boutons presets)
+    // Version (bandeau bas, a droite des boutons presets, terminee a 568 px
+    // au lieu de 580 : avant, elle mordait sur le cadre dore du bord droit)
     g.setColour (useLuxurySkin ? juce::Colours::white : juce::Colours::black);
     g.setFont (juce::FontOptions(10.0f).withStyle("Bold"));
-    g.drawText ("v" + juce::String (ProjectInfo::versionString), 492, 374, 88, 20, juce::Justification::centredRight);
+    g.drawText ("v" + juce::String (ProjectInfo::versionString), 470, 367, 98, 18, juce::Justification::centredRight);
 }
 
 void BassmaniacsAudioProcessorEditor::resized() 
@@ -467,15 +545,19 @@ void BassmaniacsAudioProcessorEditor::resized()
     auto area = getLocalBounds();
     
     // 1. On réserve le haut pour la barre de contrôle (Style, etc.)
-    auto topBar = area.removeFromTop(40);
-    skinButton.setBounds (topBar.removeFromRight(70).reduced(5));
-    limiterButton.setBounds (topBar.removeFromRight(70).reduced(5));
+    // Barre rentree dans le cadre dore (24 px de marge laterale, item 21) :
+    // avant, STYLE touchait le bord droit et "<" le bord gauche.
+    auto topBar = area.removeFromTop(40).reduced (24, 0);
+    skinButton.setBounds (topBar.removeFromRight(66).reduced(5));
+    limiterButton.setBounds (topBar.removeFromRight(66).reduced(5));
     presetPrevButton.setBounds (topBar.removeFromLeft(36).reduced(4));
-    presetLabel.setBounds (topBar.removeFromLeft(124).reduced(5));
+    presetLabel.setBounds (topBar.removeFromLeft(108).reduced(5));
     presetNextButton.setBounds (topBar.removeFromLeft(36).reduced(4));
 
     // 2. On prend la zone des sliders (on commence donc sous la barre de 40px)
-    auto sliderArea = area.removeFromTop(200); 
+    // Rentree de 12 px de chaque cote : le dernier potard (VOL) reste dans
+    // le lisere interieur au lieu de le chevaucher (item 21).
+    auto sliderArea = area.removeFromTop(200).reduced (12, 0);
     int sliderWidth = sliderArea.getWidth() / 6;
 
     gainSlider.setBounds(sliderArea.removeFromLeft(sliderWidth).reduced(10));
@@ -490,22 +572,25 @@ void BassmaniacsAudioProcessorEditor::resized()
     driveButton.setBounds(centerX + 55, 261, 80, 28);
     
     // Modèles d'ampli : toggles à gauche, AMP/sélecteur médiums à droite
-    ultraLoButton.setBounds(14, 261, 78, 28);
-    ultraHiButton.setBounds(98, 261, 78, 28);
-    padButton.setBounds(14, 293, 78, 24);
-    brightButton.setBounds(98, 293, 78, 24);
-    presenceButton.setBounds(98, 319, 78, 20); // décale a droite : degage le losange du fond en bas a gauche
-    ampButton.setBounds(450, 261, 136, 28);
-    midFreqButton.setBounds(450, 293, 136, 24);
+    // (tous rentres dans le lisere interieur, item 21 : avant, la colonne
+    // de gauche mordait sur le trait dore et AMP touchait le bord droit)
+    ultraLoButton.setBounds(24, 261, 74, 28);
+    ultraHiButton.setBounds(104, 261, 74, 28);
+    padButton.setBounds(24, 293, 74, 24);
+    brightButton.setBounds(104, 293, 74, 24);
+    presenceButton.setBounds(104, 315, 74, 20); // décale a droite : degage le losange du fond en bas a gauche
+    ampButton.setBounds(436, 261, 132, 28);
+    midFreqButton.setBounds(436, 293, 132, 24);
 
-    loadIRButton.setBounds(centerX - 80, 305, 160, 30);
-    prevIRButton.setBounds(centerX - 185, 340, 40, 30);
-    nextIRButton.setBounds(centerX + 145, 340, 40, 30);
-    irNameLabel.setBounds(centerX - 140, 340, 280, 30);
+    loadIRButton.setBounds(centerX - 80, 301, 160, 30);
+    prevIRButton.setBounds(centerX - 185, 337, 40, 28);
+    nextIRButton.setBounds(centerX + 145, 337, 40, 28);
+    irNameLabel.setBounds(centerX - 140, 337, 280, 28);
 
-    // Bandeau bas (sous la rangée IR) : presets utilisateur
-    savePresetButton.setBounds(34, 374, 120, 24);
-    loadPresetButton.setBounds(160, 374, 120, 24);
+    // Bandeau bas (sous la rangée IR) : presets utilisateur, entierement
+    // au-dessus du bord bas du panneau (item 21, avant a cheval sur le cadre)
+    savePresetButton.setBounds(28, 367, 118, 22);
+    loadPresetButton.setBounds(152, 367, 118, 22);
 }
 
 void BassmaniacsAudioProcessorEditor::openFileBrowser() 

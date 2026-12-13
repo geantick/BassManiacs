@@ -368,20 +368,62 @@ GUI : 6 knobs bakélite (dont IR LVL), bouton Drive, 2 skins (Classic / Luxury).
     incrémental sur les objets de décembre, seuls Processor/Editor
     recompilés, installation non faite REAPER ouvert).
 
+21. ✅ **Esthétique : potards ronds dorés, clé de fa, cadre respecté
+    (13/12)** : retour utilisateur après l'item 20 — les potards
+    GAIN/BASS/.../VOL « sont noirs », envie d'un aspect plus rond et
+    doré sur le dessus, d'une clé de fa stylisée sur le fond, et
+    signalement de boutons « limite de cadre ». Changements :
+    (a) `CustomKnob::drawRotarySlider` refait : cercle parfait plus
+    grand (marge interne 10→4 px), ombre portée, bague extérieure
+    dorée, corps bronze en dégradé radial, **capuchon doré fondu sur
+    le dessus** (dégradé vertical clipé au cercle), reflet
+    spéculaire, lumière sur le bord bas, index effilé or et moyeu
+    doré (Luxury) ; en Classic, bakélite conservée mais relevée
+    (dégradé radial + reflet + liseré chaud), index ivoire.
+    Piège évité au passage : `Path::addArc` sans
+    `startAsNewSubPath=true` relie l'arc au point courant (0,0) et
+    trace un trait parasite jusqu'au coin du slider — vu sur la
+    première capture, corrigé.
+    (b) Clé de fa sur le fond (`tools/make-background.py`) : glyphe
+    U+1D122 de **Noto Music** rendu en PIL (repli : absence de la
+    police = pas de clé, pas de crash) — emblème doré à gauche du
+    logotype « BassManiacs », plus un **filigrane** discret (alpha
+    42/255, hauteur 330 px image) centré derrière la rangée de
+    potards, visible dans les intervalles. BinaryData mis à jour
+    par le script comme avant (34 Ko).
+    (c) Layout rentré dans le cadre : barre du haut à 24 px des
+    bords (STYLE ne touche plus le bord droit, « < » n'est plus
+    collé au bord gauche, label preset resserré à 108 px pour
+    dégager le nouveau logo), zone des sliders rentrée de 12 px
+    (VOL ne chevauche plus le liseré intérieur), toggles de gauche
+    à x=24, AMP/MID_FREQ terminés à 568 px, metering et label de
+    version rentrés aussi (version finissait à 580 px, sur le
+    cadre), bandeau presets utilisateur remonté à y=367 (entière-
+    ment au-dessus du bord bas du panneau) et segment inférieur du
+    liseré interrompu derrière ce bandeau et le label de version.
+    Vérifié par captures offscreen des deux peaux (harnais
+    `createComponentSnapshot`, preset Modern Drive + IR EBS) :
+    aucun chevauchement, potards dans le liseré, DSP inchangé
+    (harnais niveaux : résultats item 20 identiques au dixième de
+    dB près). Binaire installé (mv atomique, REAPER arrêté).
+
 ## Prochaine étape
 
-Installer le binaire du 13/12 (item 20, buildé mais **non installé** :
-REAPER tournait pendant le build) puis redémarrer REAPER pour le
-charger. À l'écoute : remettre **IR LVL ≈ 0 dB** (l'ancienne
+Les binaires des items 20 et 21 sont installés dans
+`~/.vst3/BassManiacs.vst3/` (mv atomiques, sauvegardes
+`BassManiacs.so.bak-20261213-*`) : redémarrer REAPER pour charger
+la dernière version, puis **IR LVL ≈ 0 dB** (l'ancienne
 compensation faussait les réglages sauvegardés d'environ −14 dB),
-basculer les presets d'usine à niveau quasi constant (vérifier
-LIM GR/OUT, plus rien dans le rouge), comparer avec/sans IR
-(écart ~1 dB attendu), puis la checklist précédente (peaux, DRIVE,
-AMP SVT/Bassman et options, presets Growl/Sub/Tweed/Bright,
-SAVE/LOAD PRESET). **Ré-écouter/re-voicer les presets Drive** après
-le préampli multi-étages + sag (item 14) et le tone stack Bassman
-réel (item 17) — le limiteur se déclenchant moins, le caractère
-peut s'ouvrir. Bump de version après validation (item 20).
+valider à l'œil l'esthétique de l'item 21 (potards dorés, clé de
+fa, boutons dans le cadre) et basculer les presets d'usine à niveau
+quasi constant (vérifier LIM GR/OUT, plus rien dans le rouge),
+comparer avec/sans IR (écart ~1 dB attendu), puis la checklist
+précédente (peaux, DRIVE, AMP SVT/Bassman et options, presets
+Growl/Sub/Tweed/Bright, SAVE/LOAD PRESET). **Ré-écouter/re-voicer
+les presets Drive** après le préampli multi-étages + sag
+(item 14) et le tone stack Bassman réel (item 17) — le limiteur
+se déclenchant moins, le caractère peut s'ouvrir. Bump de version
+après validation (items 20/21).
 Pistes restantes : aucune du backlog d'origine — tout est fait
 (Tier 1 item 12, metering 13, Tier 2 items 14+17, presets 15/16/18,
 niveaux 20, bump 19). Restent les ajustements à l'écoute
